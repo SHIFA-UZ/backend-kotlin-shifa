@@ -12268,6 +12268,89 @@
           "text"
         ],
         "type": "object"
+      },
+      "WearableSampleRequest": {
+        "properties": {
+          "endTime": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "source": {
+            "minLength": 1,
+            "pattern": "apple_health|health_connect",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "startTime": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "type": {
+            "enum": [
+              "HEART_RATE",
+              "STEPS",
+              "SLEEP"
+            ],
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "unit": {
+            "maxLength": 32,
+            "minLength": 0,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "value": {
+            "minimum": 0,
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "endTime",
+          "source",
+          "startTime",
+          "type",
+          "unit",
+          "value"
+        ],
+        "type": "object"
+      },
+      "WearableSampleSyncResponse": {
+        "properties": {
+          "inserted": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "received": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "updated": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "inserted",
+          "received",
+          "updated"
+        ],
+        "type": "object"
       }
     }
   },
@@ -21337,6 +21420,39 @@
         },
         "tags": [
           "patient-treatment-plan-controller"
+        ]
+      }
+    },
+    "/api/patients/me/wearable-samples": {
+      "post": {
+        "operationId": "storeWearableSamples",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "items": {
+                  "$ref": "#/components/schemas/WearableSampleRequest"
+                },
+                "type": "array"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/WearableSampleSyncResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "patient-wearable-sample-controller"
         ]
       }
     },
