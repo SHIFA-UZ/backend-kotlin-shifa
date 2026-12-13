@@ -31,7 +31,6 @@ class ScribePipelineService(
     private val visitSummaryService: PatientVisitAiSummaryService,
     private val visitFactService: VisitFactService,
     private val visitTranscriptService: VisitTranscriptService,
-    private val visitRecordings: VisitRecordingService,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -85,9 +84,7 @@ class ScribePipelineService(
         }
     }
 
-    /** A scribe run is in work for the visit: here, or as a recording being written down or turned into notes. */
-    fun isScribeInFlight(appointmentId: Long): Boolean =
-        inFlightAppointments.contains(appointmentId) || visitRecordings.inWorkFor(appointmentId)
+    fun isScribeInFlight(appointmentId: Long): Boolean = inFlightAppointments.contains(appointmentId)
 
     fun hasStartedOrFinishedScribe(appointmentId: Long): Boolean =
         isScribeInFlight(appointmentId) || aiDraftNoteService.hasActiveScribeDraft(appointmentId, SCRIBE_LABEL)
@@ -173,40 +170,6 @@ class ScribePipelineService(
     }
 
     /**
-     * The note and the facts of a visit, written from a recording's stored text ([VisitRecordingService]): nothing is
-     * transcribed here. Runs in the caller's thread and lets a failure out, so the caller can try again later. True
-     * when the visit has its scribe note afterwards, whether this call wrote it or one was already there.
-     */
-    fun writeNotesOfRecording(
-        appointmentId: Long,
-        doctorId: Long,
-        patientId: Long,
-        spoken: VisitRecordingService.Spoken,
-        storeTranscript: Boolean,
-    ): Boolean {
-        val claimed = tryClaimScribeRun(appointmentId, doctorId)
-        try {
-            if (claimed) {
-                writeNotes(
-                    doctorId,
-                    patientId,
-                    appointmentId,
-                    spoken.languageHint ?: "uz",
-                    spoken.result,
-                    spoken.transcript,
-                    VisitTranscript.Source.IN_PERSON,
-                    storeTranscript,
-                )
-            }
-        } finally {
-            if (claimed) {
-                inFlightAppointments.remove(appointmentId)
-            }
-        }
-        return aiDraftNoteService.hasActiveScribeDraft(appointmentId, SCRIBE_LABEL)
-    }
-
-    /**
      * Claim exclusive scribe work for this appointment. If a draft already exists,
      * only confirm still-pending GENERATED drafts — never start another transcription.
      */
@@ -259,27 +222,9 @@ class ScribePipelineService(
             log.warn("Empty transcript, skipping draft creation")
             return
         }
-        writeNotes(doctorId, patientId, appointmentId, hintEffective, transcript, spokenTranscript, source)
-    }
 
-    /**
-     * From the spoken text to the visit's note and facts: the text is stored, summarised into the scribe's draft, and
-     * the facts are drawn from it. Shared by a video visit's recording, transcribed just before, and a recording whose
-     * text was stored earlier ([writeNotesOfRecording]); a repeated try of the latter leaves [storeTranscript] out,
-     * so the visit's transcript is kept once.
-     */
-    private fun writeNotes(
-        doctorId: Long,
-        patientId: Long,
-        appointmentId: Long,
-        hintEffective: String,
-        transcript: TranscriptionService.TranscriptionResult,
-        spokenTranscript: String,
-        source: VisitTranscript.Source,
-        storeTranscript: Boolean = true,
-    ) {
         // The spoken record is kept on its own; failing to store it must never cost the doctor the notes.
-        if (storeTranscript) try {
+        try {
             visitTranscriptService.store(
                 appointmentId = appointmentId,
                 doctorId = doctorId,

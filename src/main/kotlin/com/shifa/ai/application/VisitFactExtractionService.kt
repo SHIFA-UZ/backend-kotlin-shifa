@@ -6,11 +6,7 @@ import tools.jackson.module.kotlin.jacksonObjectMapper
 import com.shifa.ai.domain.OutputLanguage
 import com.shifa.ai.domain.TranscriptPromptLeakStripper
 import com.shifa.shared.config.OpenAiProperties
-import com.shifa.appointments.domain.BodyRegion
-import com.shifa.appointments.domain.BodySide
-import com.shifa.appointments.domain.BodyView
 import com.shifa.appointments.domain.PatientVisitFact
-import com.shifa.appointments.domain.VisitFactRules
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -32,16 +28,6 @@ class VisitFactExtractionService(
         const val FACTS_MAX_TOKENS = 1200
         const val MAX_TIMES_PER_DAY = 12
         const val MAX_DURATION_DAYS = 365
-
-        /** The regions the model may choose from, as the prompt lists them. */
-        val REGION_NAMES: String = BodyRegion.entries.joinToString(" | ") { it.name }
-
-        // The same names by the twin's views, for the rule that says which to choose.
-        val ORGAN_NAMES: String = BodyRegion.namesOf(BodyView.ORGANS)
-        val SKELETON_NAMES: String = BodyRegion.namesOf(BodyView.SKELETON)
-        val MUSCLE_NAMES: String = BodyRegion.namesOf(BodyView.MUSCLES)
-        val VESSEL_NAMES: String = BodyRegion.namesOf(BodyView.VESSELS)
-        val SKIN_NAMES: String = BodyRegion.namesOf(BodyView.SKIN)
     }
 
     private val log = LoggerFactory.getLogger(javaClass)
@@ -62,11 +48,6 @@ class VisitFactExtractionService(
         /** Doses a day and days of treatment as numbers, only when the doctor said them. */
         val timesPerDay: Int? = null,
         val durationDays: Int? = null,
-        /** Where in the body the fact belongs, and the FDI tooth number when a tooth was named. */
-        val bodyRegion: BodyRegion? = null,
-        val tooth: Int? = null,
-        /** The side of the body, when the speaker named one. */
-        val bodySide: BodySide? = null,
     )
 
     data class ExtractionResult(
@@ -74,21 +55,13 @@ class VisitFactExtractionService(
         val dropped: List<ExtractedFact>,
     )
 
-    /**
-     * [known]: the allergies and regular medicines already confirmed for this patient, as "TYPE: wording" lines
-     * (`VisitFactRules.knownStandingFacts`). A fact spoken again is then written in the record's wording.
-     */
-    fun extract(
-        transcript: String,
-        language: OutputLanguage = OutputLanguage.UZ,
-        known: List<String> = emptyList(),
-    ): ExtractionResult {
+    fun extract(transcript: String, language: OutputLanguage = OutputLanguage.UZ): ExtractionResult {
         val spoken = TranscriptPromptLeakStripper.strip(transcript)
         if (spoken.isBlank() || spoken == "(No speech detected)") {
             return ExtractionResult(emptyList(), emptyList())
         }
 
-        val candidates = runExtraction(spoken, language, known)
+        val candidates = runExtraction(spoken, language)
         val reflected = reflect(spoken, candidates, language)
         return ExtractionResult(
             kept = reflected.filter { it.reflectionKept },
@@ -96,7 +69,7 @@ class VisitFactExtractionService(
         )
     }
 
-    private fun runExtraction(transcript: String, language: OutputLanguage, known: List<String>): List<ExtractedFact> {
+    private fun runExtraction(transcript: String, language: OutputLanguage): List<ExtractedFact> {
         val langLine = when (language) {
             OutputLanguage.EN -> "Write text fields in English."
             OutputLanguage.RU -> "Write text fields in Russian."
@@ -113,49 +86,26 @@ Return ONLY valid JSON:
 {
   "items": [
     {
-      "factType": "MEDICATION" | "CURRENT_MEDICATION" | "ALLERGY" | "DIAGNOSIS" | "THERAPY" | "SYMPTOM",
+      "factType": "MEDICATION" | "DIAGNOSIS" | "THERAPY" | "SYMPTOM",
       "text": "short clinical phrase",
       "quote": "exact or near-exact words from the transcript",
       "scheduleHint": "optional dose schedule if spoken, else null",
       "timesPerDay": "MEDICATION only: doses a day as a number if the doctor said it, else null",
-      "durationDays": "MEDICATION only: days of treatment as a number if the doctor said it, else null",
-      "bodyRegion": "$REGION_NAMES",
-      "tooth": "FDI number of the tooth (11 to 48, primary teeth 51 to 85) if one tooth was named, else null",
-      "side": "LEFT | RIGHT | BOTH if the speaker named the side of the body, else null"
+      "durationDays": "MEDICATION only: days of treatment as a number if the doctor said it, else null"
     }
   ]
 }
 
 Rules:
-- MEDICATION: drugs the doctor told the patient to take from this visit on.
-- CURRENT_MEDICATION: drugs the patient says they already take regularly (name and dose as spoken). Never MEDICATION.
-- ALLERGY: every allergy or intolerance the patient reports (the substance, for example "Penicillin allergy"). Always
-  include it when one is spoken; "no allergies" is not an item.
+- MEDICATION: drugs the doctor told the patient to take.
 - DIAGNOSIS: diagnoses the doctor stated out loud (not guesses).
 - THERAPY: therapy / follow-up / non-drug plan steps the doctor stated.
 - SYMPTOM: symptoms the patient reported that the doctor acknowledged.
-- bodyRegion: the one place in the body the item is about. Choose the most exact name that fits:
-  organs: $ORGAN_NAMES
-    (HEART_CIRCULATION: the heart, blood pressure, the circulation as a whole).
-  bones and joints: $SKELETON_NAMES
-    (TEETH_MOUTH: teeth, gums, jaw. SHOULDER_ARM: collarbone, shoulder, upper arm, elbow, forearm. BONES_JOINTS only
-    when it concerns bones or joints in general or in several places, like osteoporosis).
-  muscles and tendons: $MUSCLE_NAMES
-    (MUSCLES only when general or in several places).
-  blood vessels, when one is named: $VESSEL_NAMES
-    (NECK_VESSELS: carotid, jugular, subclavian. ABDOMINAL_VESSELS: renal, mesenteric, portal. PELVIC_VESSELS: iliac.
-    LIMB_VESSELS: arms, legs, head, like varicose veins or a thrombosis of the leg).
-  skin: $SKIN_NAMES
-    (SKIN only when widespread).
-  A drug belongs to the place it treats (a blood pressure drug: HEART_CIRCULATION). Use GENERAL when it concerns the
-  whole body or no single place (most allergies).
-- side: only when the speaker said left, right or both. Never guess a side.
-- tooth: only when the speaker named the tooth; "the forty-sixth tooth" is 46. Never guess a number.
 - quote MUST be taken from the transcript. If you cannot quote it, omit the item.
 - Prefer fewer accurate items over many weak ones.
 """.trimIndent()
 
-        val raw = completeJson(system + VisitFactRules.knownFactsPrompt(known), "Transcript:\n\n$transcript", language)
+        val raw = completeJson(system, "Transcript:\n\n$transcript", language)
         return parseItems(raw)
     }
 
@@ -269,9 +219,6 @@ Language for reason: ${language.name}.
             dropReason = null,
             timesPerDay = spokenNumber(n, "timesPerDay", MAX_TIMES_PER_DAY),
             durationDays = spokenNumber(n, "durationDays", MAX_DURATION_DAYS),
-            bodyRegion = BodyRegion.parse(n.path("bodyRegion").asText(null)),
-            tooth = BodyRegion.fdiTooth(n.path("tooth").asText("").trim().toIntOrNull()),
-            bodySide = BodySide.parse(n.path("side").asText(null)),
         )
     }
 

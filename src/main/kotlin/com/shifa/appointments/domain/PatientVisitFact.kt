@@ -40,20 +40,6 @@ class PatientVisitFact(
     @Column(name = "duration_days")
     var durationDays: Int? = null,
 
-    /** Where in the body the fact belongs (the patient twin); null on facts documented before the twin. */
-    @Enumerated(EnumType.STRING)
-    @Column(name = "body_region", length = 32)
-    var bodyRegion: BodyRegion? = null,
-
-    /** FDI number of the tooth, when the fact names one. */
-    @Column
-    var tooth: Int? = null,
-
-    /** The side of the body, when the speaker named one. */
-    @Enumerated(EnumType.STRING)
-    @Column(name = "body_side", length = 8)
-    var bodySide: BodySide? = null,
-
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 32)
     var status: Status = Status.DRAFT,
@@ -78,12 +64,6 @@ class PatientVisitFact(
         DIAGNOSIS,
         THERAPY,
         SYMPTOM,
-
-        /** An allergy or intolerance the patient reported. Documenting it also adds it to the patient's record. */
-        ALLERGY,
-
-        /** A medicine the patient already takes regularly; no task is drafted for it. */
-        CURRENT_MEDICATION,
     }
 
     enum class Status {

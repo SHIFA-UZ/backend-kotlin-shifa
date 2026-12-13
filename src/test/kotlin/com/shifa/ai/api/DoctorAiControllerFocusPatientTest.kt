@@ -35,7 +35,6 @@ class DoctorAiControllerFocusPatientTest {
         mock(com.shifa.ai.application.TranscriptionService::class.java),
         mock(com.shifa.shared.UploadGuard::class.java),
         Executor { it.run() },
-        mock(com.shifa.ai.application.AiChatRecorder::class.java),
     )
 
     @Test
