@@ -34,7 +34,6 @@ class PatientAccountDeletionServiceTest {
             messages = messages,
             storage = com.shifa.shared.storage.LocalFileStorage(java.nio.file.Files.createTempDirectory("shifa-test-storage")),
             userRoles = mock(UserRoles::class.java),
-            aiChats = mock(com.shifa.ai.application.AiChatService::class.java),
         )
 
         val userId = 123L

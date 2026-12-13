@@ -64,14 +64,14 @@ dependencies {
 
     // HTTP client for OpenAI, Daily, Click and FCM calls; coroutines for the AI streaming paths
     implementation("com.squareup.okhttp3:okhttp:5.5.1")
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.11.0")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.9.0")
 
     // Caffeine caches (CacheConfig) and ShedLock so one instance runs each data-changing scheduled job
     implementation("com.github.ben-manes.caffeine:caffeine:3.1.8")
     implementation("net.javacrumbs.shedlock:shedlock-spring:7.10.1")
     implementation("net.javacrumbs.shedlock:shedlock-provider-jdbc-template:7.10.1")
     // Rate limiting (IP, per-user and AI buckets)
-    implementation("com.bucket4j:bucket4j_jdk17-core:8.22.0")
+    implementation("com.bucket4j:bucket4j_jdk17-core:8.16.1")
 
     // Firebase Admin SDK - verify ID tokens (phone OTP doctor login) and send pushes (FCM).
     // 9.11.0 at least: 9.4.0 with Boot 4's httpclient5 5.6 failed every push ("Not in GZIP format": the client now unzips
@@ -88,7 +88,7 @@ dependencies {
     implementation("com.stripe:stripe-java:30.1.0")
 
     // Uploads in an S3-compatible bucket (Railway Buckets), roadmap 2.7
-    implementation(platform("software.amazon.awssdk:bom:2.57.11"))
+    implementation(platform("software.amazon.awssdk:bom:2.57.6"))
     implementation("software.amazon.awssdk:s3")
 }
 

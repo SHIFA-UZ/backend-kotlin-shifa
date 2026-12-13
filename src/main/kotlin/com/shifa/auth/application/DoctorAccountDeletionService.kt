@@ -36,7 +36,6 @@ class DoctorAccountDeletionService(
     private val userManagement: UserManagementService,
     private val emailOtp: EmailOtpService,
     private val userRoles: UserRoles,
-    private val aiChats: com.shifa.ai.application.AiChatService,
 ) {
     private val log = LoggerFactory.getLogger(DoctorAccountDeletionService::class.java)
 
@@ -76,8 +75,6 @@ class DoctorAccountDeletionService(
 
         userManagement.forceLogout(user.id, revokedBy = null)
         pushTokens.tokensOf(doctor.id).forEach { pushTokens.unregister(doctor.id, it) }
-        // The doctor's Shifa Intelligence chats are deleted for good, and a yes to training on them ends.
-        aiChats.forgetAccountSide(user.id, com.shifa.ai.domain.AiChatAudience.DOCTOR)
         // An account that is also a patient or staff (one users row, several roles) loses only its doctor side: the
         // DOCTOR role, the doctor's memberships and the profile below. Before, the whole account was closed, so the
         // patient app stopped working too (the user's report, 2026-11-11).

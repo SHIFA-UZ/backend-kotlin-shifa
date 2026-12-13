@@ -47,10 +47,8 @@ class AiRateLimitFilter(
         "/api/ai/transcription-feedback",
         "/api/ai/suggest-icd10",
         "/api/ai/patient-briefing/*",
-        "/api/ai/twin-briefing/*",
         "/api/ai/clinical-rag/reindex-patient/*",
-        "/api/consultations/upload-recording",
-        "/api/consultations/recordings"
+        "/api/consultations/upload-recording"
     )
 
     private val patientAiPatterns = listOf(
