@@ -19,6 +19,19 @@ interface PaymentRepository : JpaRepository<Payment, Long> {
     @Query(
         """
         SELECT p FROM Payment p
+        WHERE p.appointment.id IN :appointmentIds AND p.kind = :kind AND p.status IN :statuses
+        ORDER BY p.paidAt ASC NULLS FIRST, p.id ASC
+        """
+    )
+    fun findByAppointmentIdsAndKindAndStatusesOldestFirst(
+        @Param("appointmentIds") appointmentIds: Collection<Long>,
+        @Param("kind") kind: PaymentKind,
+        @Param("statuses") statuses: Collection<PaymentStatus>,
+    ): List<Payment>
+
+    @Query(
+        """
+        SELECT p FROM Payment p
         WHERE p.kind = :kind
           AND p.gateway = :gateway
           AND p.status = :status

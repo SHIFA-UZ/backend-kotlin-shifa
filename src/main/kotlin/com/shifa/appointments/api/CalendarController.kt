@@ -2,6 +2,9 @@
 package com.shifa.appointments.api
 
 import com.shifa.appointments.api.dto.EntryDto
+import com.shifa.appointments.application.AppointmentPaymentFacts
+import com.shifa.appointments.application.PaymentFacts
+import com.shifa.appointments.domain.Appointment
 import com.shifa.appointments.application.ScheduleValidityService
 import com.shifa.clinics.application.ClinicAccessService
 import com.shifa.patients.application.PatientProfileMapper
@@ -31,6 +34,7 @@ class CalendarController(
     private val scheduleValidityService: ScheduleValidityService,
     private val clinicAccess: ClinicAccessService,
     private val appointmentBriefingService: com.shifa.ai.application.AppointmentBriefingService,
+    private val paymentFacts: AppointmentPaymentFacts,
 ) {
     private val logger = LoggerFactory.getLogger(CalendarController::class.java)
 
@@ -237,6 +241,7 @@ class CalendarController(
         val briefingSummaries = appointmentBriefingService.summariesForAppointments(
             filteredAppts.map { it.id }
         )
+        val factsById = paymentFacts.factsFor(filteredAppts, principal)
         val apptsForDay = filteredAppts
             .map { ap ->
                 val (briefStatus, attachmentCount) = briefingSummaries[ap.id] ?: (null to 0)
@@ -263,7 +268,7 @@ class CalendarController(
                         attachmentCount = attachmentCount,
                         isVideo = ap.isVideoConsultation,
                         refundRequired = ap.refundRequired,
-                    )
+                    ).withPayment(ap, factsById[ap.id])
                 )
             }
         
@@ -302,4 +307,19 @@ class CalendarController(
         
         return result
     }
+
+    private fun EntryDto.withPayment(ap: Appointment, facts: PaymentFacts?) = copy(
+        paymentType = ap.paymentType?.name,
+        serviceId = ap.serviceId,
+        serviceTitle = ap.serviceTitle,
+        paymentAmountMinor = ap.paymentAmountMinor,
+        paymentCurrency = ap.paymentCurrency,
+        clinicId = facts?.clinicId,
+        paymentChannel = facts?.paymentChannel,
+        paymentRef = facts?.paymentRef,
+        paymentNumber = facts?.paymentNumber,
+        paidAt = facts?.paidAt?.toString(),
+        paymentNotCollected = facts?.paymentNotCollected == true,
+        canConfirmPayment = facts?.canConfirmPayment == true,
+    )
 }

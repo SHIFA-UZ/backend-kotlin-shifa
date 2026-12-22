@@ -80,6 +80,7 @@ class AppointmentCancelNoShowControllerTest {
     @MockitoBean lateinit var documentation: com.shifa.appointments.application.AppointmentDocumentationService
     @MockitoBean lateinit var reschedule: com.shifa.appointments.application.DoctorAppointmentRescheduleService
     @MockitoBean lateinit var documents: com.shifa.documents.application.PatientDocumentService
+    @MockitoBean lateinit var paymentFacts: com.shifa.appointments.application.AppointmentPaymentFacts
 
     private val doctor = DoctorProfile(id = 9, user = User(id = 2, passwordHash = "x"), firstName = "Aziza", lastName = "Karimova")
     private val principal = DoctorPrincipal(doctor, listOf(SimpleGrantedAuthority("ROLE_DOCTOR")))

@@ -5714,6 +5714,16 @@
               "null"
             ]
           },
+          "canConfirmPayment": {
+            "type": "boolean"
+          },
+          "clinicId": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
           "endAt": {
             "type": "string"
           },
@@ -5737,6 +5747,12 @@
             ]
           },
           "locationLabel": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "paidAt": {
             "type": [
               "string",
               "null"
@@ -5767,7 +5783,48 @@
               "null"
             ]
           },
+          "paymentAmountMinor": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "paymentChannel": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "paymentCurrency": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "paymentNotCollected": {
+            "type": "boolean"
+          },
+          "paymentNumber": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "paymentRef": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "paymentStatus": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "paymentType": {
             "type": [
               "string",
               "null"
@@ -5781,6 +5838,19 @@
           },
           "refundRequired": {
             "type": "boolean"
+          },
+          "serviceId": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "serviceTitle": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "signatureRequested": {
             "type": "boolean"
@@ -5800,7 +5870,9 @@
         },
         "required": [
           "attachmentCount",
+          "canConfirmPayment",
           "endAt",
+          "paymentNotCollected",
           "refundRequired",
           "signatureRequested",
           "startAt",
