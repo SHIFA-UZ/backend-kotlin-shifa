@@ -35,7 +35,7 @@ data class RefundRecorded(val refundId: Long, val paymentRef: String, val refund
 
 /**
  * Records money the clinic handed back (BE-R5, route `CLINIC`). No provider is called. One transaction: the refund
- * row, the visit's payment status and the audit row commit together or not at all.
+ * row, the visit's payment status, the audit row and the patient's inbox item commit together or not at all.
  *
  * Lock order (the same as every money write): the visit row, then the payment row. No plan lock: a refund changes no
  * plan, ledger row or plan total. The cap trigger on `payment_refunds` is the last guard. No isolation level is set:
@@ -50,6 +50,7 @@ class PaymentRefundService(
     private val clinicAccess: ClinicAccessService,
     private val appointments: Appointments,
     private val financeAudit: ClinicFinanceAuditService,
+    private val notifier: PaymentRefundNotifier,
 ) {
     fun record(principal: Any, clinicId: Long, ref: String, command: RecordRefundCommand): RefundRecorded {
         financeAccess.assertFinanceAdmin(principal, clinicId)
@@ -107,6 +108,8 @@ class PaymentRefundService(
                 "visitRefunded" to visitRefunded,
             ),
         )
+        // BE-R7: only a new refund row reaches this line (a replay returned above); the push leaves after the commit.
+        notifier.refundIssued(refund, line, visit)
         return RefundRecorded(refund.id, line.ref, refundable - command.amountMinor)
     }
 

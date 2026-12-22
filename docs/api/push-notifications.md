@@ -39,6 +39,24 @@ The inbox's `NotificationDto` has the same ids (`conversationId` and `carePartne
 - `APPOINTMENT_NO_SHOW` from `POST /api/appointments/{id}/no-show` (unless the body has `"notify": false`): title and
   body in the patient's language, with `appointmentId`.
 
+## Patient refund notification (`PAYMENT_REFUND_ISSUED`)
+
+- **When:** the clinic records a refund (`POST /api/clinics/{clinicId}/finance/payment-history/{ref}/refunds`, route
+  `CLINIC`). Exactly one inbox row and one push per refund row (unique index on `payment_refund_id`); an idempotent
+  replay sends nothing. The inbox row is written with the refund; the push leaves only after the commit. Nothing is
+  sent for a refund whose appointment was deleted, and no push (inbox row only) for a deleted or closed patient account.
+- **Text:** title and body in the patient's language (en, ru, uz, de), for example "Refund issued" /
+  "{clinic} refunded 1 250 000 UZS for {service}. The clinic returned it to you directly." The amount is exact (two
+  decimals only when the minor part is not 0). No reason, note or name of a person.
+- **Push `data`** (strings): `type`, `title`, `message`, `appointmentId` and `notificationId` (with `id`, `createdAt`,
+  `appointmentStartAt` as on every patient push), plus `paymentRef` (`PAY-n`). No amount, reason, refund or provider key.
+  A tap must not show anything from the push itself: load the inbox item (or the payment) with the patient's token.
+- **Inbox item** (`NotificationDto`): `paymentRef`, `paymentRefundId`, `appointmentId`, and `refund` =
+  `{ amountMinor, currency, route ("CLINIC"; reserved "CARD"), providerName (the app payment's provider, null for a
+  clinic payment), payeeName (the clinic), reasonCode (only VISIT_CANCELLED, SERVICE_NOT_PROVIDED, OVERCHARGE; else
+  null) }`. `refund` is null on every other type. Open the payment with `GET /api/patients/me/payments/{paymentRef}`.
+- Installed patient builds do not know the type: they show the stored title and message and open the appointment.
+
 ## Doctor rows about a patient's booking
 
 - A new booking that waits for online payment (`PENDING_PAYMENT`) sends nothing until it is paid
@@ -94,3 +112,4 @@ The inbox's `NotificationDto` has the same ids (`conversationId` and `carePartne
 | `CARE_PARTNERSHIP_INVITE` | D |
 | `CARE_PARTNERSHIP_ACCEPTED` | D |
 | `CARE_PARTNERSHIP_PROGRESS` | D |
+| `PAYMENT_REFUND_ISSUED` | P |

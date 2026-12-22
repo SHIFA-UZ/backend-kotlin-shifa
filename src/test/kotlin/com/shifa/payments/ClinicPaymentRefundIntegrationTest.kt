@@ -38,6 +38,7 @@ import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
 import org.springframework.core.NestedExceptionUtils
+import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.http.MediaType
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.mock.web.MockHttpServletResponse
@@ -559,6 +560,110 @@ class ClinicPaymentRefundIntegrationTest {
         refund(ref(ONLINE, p), 1_000)
         refund(ref(ONLINE, p), 1_000, by = principal("seed.clinicadmin@shifa.dev", "CLINIC_STAFF"))
         assertEquals(2, refundRows(ONLINE, p))
+    }
+
+    // ---------- the patient's notification (BE-R7); counted by refund or payment, never by type ----------
+
+    private fun notificationsOfRefund(refundId: Long): Int =
+        jdbc.queryForObject("SELECT count(*) FROM notifications WHERE payment_refund_id = ?", Int::class.java, refundId)!!
+
+    private fun patientInbox(): String {
+        val r = mockMvc.perform(
+            get("/api/notifications").header("Authorization", bearer(PATIENT, "PATIENT"))
+                .header("X-Forwarded-For", "10.94.${(0..250).random()}.${(1..250).random()}"),
+        ).andReturn().response
+        assertEquals(200, r.status, r.contentAsString)
+        return r.contentAsString
+    }
+
+    @Test
+    fun `a refund writes exactly one notification row for the patient`() = rolledBack {
+        val v = visit()
+        val r = refund(ref(ONLINE, online(v)), 30_000, reason = RefundReason.PATIENT_COMPLAINT, note = "private note")
+        val rows = jdbc.queryForList("SELECT * FROM notifications WHERE payment_refund_id = ?", r.refundId)
+        assertEquals(1, rows.size)
+        val row = rows.single()
+        assertEquals("PAYMENT_REFUND_ISSUED", row["type"])
+        assertEquals(fx.patientOf(v), (row["patient_id"] as Number).toLong())
+        assertNull(row["doctor_id"])
+        assertEquals(v, (row["appointment_id"] as Number).toLong())
+        assertEquals(r.paymentRef, row["payment_ref"])
+        assertNull(row["refund_reason_code"], "PATIENT_COMPLAINT is not shown to the patient")
+        assertFalse((row["message"] as String).contains("private note"))
+    }
+
+    @Test
+    fun `an idempotent replay writes no second notification`() = rolledBack {
+        val p = online(visit())
+        val key = newKey()
+        val first = refund(ref(ONLINE, p), 25_000, key)
+        assertEquals(first.refundId, refund(ref(ONLINE, p), 25_000, key).refundId)
+        assertEquals(1, notificationsOfRefund(first.refundId))
+    }
+
+    @Test
+    fun `two refunds of one payment write two notifications`() = rolledBack {
+        val d = desk(visit())
+        val first = refund(ref(LEDGER, d), 10_000)
+        val second = refund(ref(LEDGER, d), 20_000)
+        assertEquals(1, notificationsOfRefund(first.refundId))
+        assertEquals(1, notificationsOfRefund(second.refundId))
+        assertEquals(2, jdbc.queryForObject("SELECT count(*) FROM notifications WHERE payment_ref = ?", Int::class.java, ref(LEDGER, d)))
+    }
+
+    @Test
+    fun `a refund of a payment without an appointment writes no notification`() = rolledBack {
+        val p = online(null)
+        refund(ref(ONLINE, p), 1_000)
+        assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM notifications WHERE payment_ref = ?", Int::class.java, ref(ONLINE, p)))
+    }
+
+    @Test
+    fun `the inbox DTO carries paymentRef, paymentRefundId and the refund object`() = rolledBack {
+        val v = visit()
+        val app = refund(ref(ONLINE, online(v, 100_000)), 30_050, reason = RefundReason.VISIT_CANCELLED, note = "private note")
+        val clinicSide = refund(ref(LEDGER, desk(visit())), 5_000, reason = RefundReason.OTHER)
+        val body = patientInbox()
+        val item = "$[?(@.paymentRefundId == ${app.refundId})]"
+        assertEquals(listOf("PAYMENT_REFUND_ISSUED"), body.read("$item.type"))
+        assertEquals(listOf(app.paymentRef), body.read("$item.paymentRef"))
+        assertEquals(listOf(v.toInt()), body.read("$item.appointmentId"))
+        assertEquals(listOf(30_050), body.read("$item.refund.amountMinor"))
+        assertEquals(listOf("UZS"), body.read("$item.refund.currency"))
+        assertEquals(listOf("CLINIC"), body.read("$item.refund.route"))
+        assertEquals(listOf("Click"), body.read("$item.refund.providerName"))
+        assertEquals(listOf("VISIT_CANCELLED"), body.read("$item.refund.reasonCode"))
+        val clinicName = jdbc.queryForObject("SELECT name FROM clinics WHERE id = ?", String::class.java, clinic())
+        assertEquals(listOf(clinicName), body.read("$item.refund.payeeName"))
+        val clinicItem = "$[?(@.paymentRefundId == ${clinicSide.refundId})]"
+        assertEquals(listOf(null), body.read("$clinicItem.refund.providerName"))
+        assertEquals(listOf(null), body.read("$clinicItem.refund.reasonCode"), "OTHER is not shown to the patient")
+        assertEquals(listOf(null), body.read("$item.patientName"), "no person's name in the refund item")
+        assertFalse(body.contains("private note"))
+    }
+
+    @Test
+    fun `an item of another type has a null refund`() = rolledBack {
+        val other = jdbc.queryForObject(
+            "INSERT INTO notifications (patient_id, title, message, type, created_at) VALUES (?, 'BE-R7 other', 'x', 'GENERAL', now()) RETURNING id",
+            Long::class.java, fx.patientOf(visit()),
+        )!!
+        val body = patientInbox()
+        assertEquals(listOf(null), body.read("$[?(@.id == $other)].refund"))
+        assertEquals(listOf(null), body.read("$[?(@.id == $other)].paymentRef"))
+    }
+
+    @Test
+    fun `a second notification row for the same refund is rejected by the database`() = rolledBack {
+        val r = refund(ref(ONLINE, online(visit())), 1_000)
+        val e = assertThrows<DataIntegrityViolationException> {
+            jdbc.update(
+                """INSERT INTO notifications (patient_id, title, message, type, created_at, payment_refund_id, payment_ref)
+                   SELECT patient_id, title, message, type, now(), payment_refund_id, payment_ref FROM notifications WHERE payment_refund_id = ?""",
+                r.refundId,
+            )
+        }
+        assertTrue(e.mostSpecificCause.message.orEmpty().contains("ux_notifications_refund_issued"), e.toString())
     }
 
     // ---------- committed rows ----------

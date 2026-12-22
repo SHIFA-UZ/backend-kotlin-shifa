@@ -8564,10 +8564,33 @@
               "null"
             ]
           },
+          "paymentRef": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "paymentRefundId": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
           "readAt": {
             "type": [
               "string",
               "null"
+            ]
+          },
+          "refund": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/NotificationRefundDto"
+              },
+              {
+                "type": "null"
+              }
             ]
           },
           "requestingDoctorName": {
@@ -8603,6 +8626,42 @@
           "message",
           "title",
           "type"
+        ],
+        "type": "object"
+      },
+      "NotificationRefundDto": {
+        "properties": {
+          "amountMinor": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "payeeName": {
+            "type": "string"
+          },
+          "providerName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reasonCode": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "route": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "amountMinor",
+          "currency",
+          "payeeName",
+          "route"
         ],
         "type": "object"
       },
