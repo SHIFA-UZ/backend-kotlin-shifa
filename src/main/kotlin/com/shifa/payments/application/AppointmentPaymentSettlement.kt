@@ -27,6 +27,13 @@ class AppointmentPaymentSettlement(
     @Transactional
     fun onGatewayPaid(appointmentId: Long) {
         val apt = appointments.findByIdForUpdate(appointmentId).orElse(null) ?: return
+        // A refunded visit stays refunded (V141 keeps it in the database too); the late money must go back.
+        if (apt.paymentStatus == Appointment.PaymentStatus.REFUNDED) {
+            apt.refundRequired = true
+            log.warn("Payment succeeded after refund; refund required appointment {}", apt.id)
+            appointments.save(apt)
+            return
+        }
         apt.paymentStatus = Appointment.PaymentStatus.PAID
         apt.holdExpiresAt = null
         when (apt.status) {
@@ -57,7 +64,7 @@ class AppointmentPaymentSettlement(
     @Transactional
     fun onGatewayFailed(appointmentId: Long, expired: Boolean) {
         val apt = appointments.findByIdForUpdate(appointmentId).orElse(null) ?: return
-        if (apt.paymentStatus == Appointment.PaymentStatus.PAID) return
+        if (apt.paymentStatus in SETTLED) return
         if (apt.status == Appointment.Status.CANCELLED ||
             apt.status == Appointment.Status.COMPLETED ||
             apt.status == Appointment.Status.IN_PROGRESS
@@ -102,7 +109,7 @@ class AppointmentPaymentSettlement(
         for (row in appointments.findExpiredPaymentHolds(now)) {
             val apt = appointments.findByIdForUpdate(row.id).orElse(null) ?: continue
             if (apt.status != Appointment.Status.PENDING_PAYMENT) continue
-            if (apt.paymentStatus == Appointment.PaymentStatus.PAID) continue
+            if (apt.paymentStatus in SETTLED) continue
             val exp = apt.holdExpiresAt ?: continue
             if (!exp.isBefore(now)) continue
             onGatewayFailed(apt.id, expired = true)
@@ -117,5 +124,10 @@ class AppointmentPaymentSettlement(
         }
         if (released > 0) log.info("Released {} expired payment holds", released)
         return released
+    }
+
+    private companion object {
+        /** Paid or refunded: a late failure, an expiry and the hold job leave such a visit alone. */
+        val SETTLED = setOf(Appointment.PaymentStatus.PAID, Appointment.PaymentStatus.REFUNDED)
     }
 }

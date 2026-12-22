@@ -11930,6 +11930,74 @@
         ],
         "type": "object"
       },
+      "RecordRefundRequest": {
+        "properties": {
+          "amountMinor": {
+            "format": "int64",
+            "minimum": 1,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "note": {
+            "maxLength": 500,
+            "minLength": 0,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reasonCode": {
+            "enum": [
+              "VISIT_CANCELLED",
+              "SERVICE_NOT_PROVIDED",
+              "OVERCHARGE",
+              "PATIENT_COMPLAINT",
+              "OTHER"
+            ],
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "route": {
+            "enum": [
+              "CLINIC",
+              "CARD"
+            ],
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "amountMinor"
+        ],
+        "type": "object"
+      },
+      "RefundRecordedDto": {
+        "properties": {
+          "paymentRef": {
+            "type": "string"
+          },
+          "refundId": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "refundableMinor": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "paymentRef",
+          "refundId",
+          "refundableMinor"
+        ],
+        "type": "object"
+      },
       "RegisterClinicStaffRequest": {
         "properties": {
           "currentPassword": {
@@ -20049,6 +20117,64 @@
         },
         "tags": [
           "clinic-payment-receipt-controller"
+        ]
+      }
+    },
+    "/api/clinics/{clinicId}/finance/payment-history/{ref}/refunds": {
+      "post": {
+        "operationId": "recordClinicPaymentRefund",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "clinicId",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "ref",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Required, 8-128 of [A-Za-z0-9_-] (a UUID), one per refund intent; missing is 400 IDEMPOTENCY_KEY_INVALID. A retry with the same key and body gets the stored 201 (header Idempotent-Replayed: true); another body with the same key is 409 IDEMPOTENCY_KEY_REUSED, a key still running is 409 IDEMPOTENCY_IN_PROGRESS (read the payment detail again). A new key is a new refund.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordRefundRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefundRecordedDto"
+                }
+              }
+            },
+            "description": "Created"
+          }
+        },
+        "tags": [
+          "clinic-payment-refund-controller"
         ]
       }
     },

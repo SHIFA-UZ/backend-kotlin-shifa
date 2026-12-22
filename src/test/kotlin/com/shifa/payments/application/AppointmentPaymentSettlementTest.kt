@@ -20,7 +20,9 @@ import org.mockito.ArgumentMatchers.any
 import org.mockito.Mockito.`when`
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.times
+import org.mockito.Mockito.never
 import org.mockito.Mockito.verify
+import org.mockito.Mockito.verifyNoInteractions
 
 class AppointmentPaymentSettlementTest {
     private val appointments = mock(com.shifa.appointments.application.Appointments::class.java)
@@ -129,5 +131,53 @@ class AppointmentPaymentSettlementTest {
         assertEquals(com.shifa.notifications.domain.Notification.Type.APPOINTMENT_CANCELLED_BY_PATIENT, row.value.type)
         assertEquals(8L, row.value.appointmentId)
         verify(notifications).sendDoctorNotificationAfterCommit(any(), any() ?: anyRow, any() ?: emptyMap())
+    }
+
+    private fun refunded(status: Appointment.Status) = visit(status).also { it.paymentStatus = Appointment.PaymentStatus.REFUNDED }
+
+    @Test
+    fun `a gateway failure leaves a refunded visit alone`() {
+        val apt = refunded(Appointment.Status.CONFIRMED)
+        `when`(appointments.findByIdForUpdate(7L)).thenReturn(Optional.of(apt))
+
+        settlement.onGatewayFailed(7L, expired = false)
+        settlement.onGatewayFailed(7L, expired = true)
+
+        assertEquals(Appointment.Status.CONFIRMED, apt.status)
+        assertEquals(Appointment.PaymentStatus.REFUNDED, apt.paymentStatus)
+        verify(appointments, never()).save(any(Appointment::class.java) ?: apt)
+        verifyNoInteractions(notifications)
+    }
+
+    @Test
+    fun `a gateway success on a refunded visit raises refund_required and changes nothing else`() {
+        val apt = refunded(Appointment.Status.COMPLETED)
+        `when`(appointments.findByIdForUpdate(7L)).thenReturn(Optional.of(apt))
+        `when`(appointments.save(any(Appointment::class.java) ?: apt)).thenAnswer { it.arguments[0] }
+
+        settlement.onGatewayPaid(7L)
+
+        assertEquals(Appointment.Status.COMPLETED, apt.status)
+        assertEquals(Appointment.PaymentStatus.REFUNDED, apt.paymentStatus)
+        assertTrue(apt.refundRequired)
+        verify(appointments).save(apt)
+    }
+
+    @Test
+    fun `the hold job skips a refunded visit`() {
+        val apt = refunded(Appointment.Status.PENDING_PAYMENT)
+        apt.holdExpiresAt = Instant.parse("2026-07-31T10:00:00Z")
+        `when`(appointments.findExpiredPaymentHolds(any(Instant::class.java) ?: Instant.EPOCH)).thenReturn(listOf(apt))
+        `when`(appointments.findByIdForUpdate(7L)).thenReturn(Optional.of(apt))
+
+        val released = settlement.expireDueHolds(Instant.parse("2026-07-31T10:16:00Z"))
+
+        assertEquals(0, released)
+        assertEquals(Appointment.Status.PENDING_PAYMENT, apt.status)
+        assertEquals(Appointment.PaymentStatus.REFUNDED, apt.paymentStatus)
+        // onGatewayFailed would lock the visit a second time; the job locked it once and stopped.
+        verify(appointments, times(1)).findByIdForUpdate(7L)
+        verify(appointments, never()).save(any(Appointment::class.java) ?: apt)
+        verifyNoInteractions(payments)
     }
 }

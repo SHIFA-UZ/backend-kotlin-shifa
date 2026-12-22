@@ -94,6 +94,9 @@ class PaymentService(
         if (appointment.patient?.id != patient.id) {
             throw ResponseStatusException(HttpStatus.FORBIDDEN, "Appointment does not belong to current patient")
         }
+        if (appointment.paymentStatus == Appointment.PaymentStatus.REFUNDED) {
+            throw ResponseStatusException(HttpStatus.CONFLICT, "This appointment was refunded")
+        }
         if (appointment.status == Appointment.Status.EXPIRED ||
             appointment.status == Appointment.Status.PAYMENT_FAILED ||
             appointment.status == Appointment.Status.CANCELLED
@@ -627,7 +630,7 @@ class PaymentService(
         val payment = paymentRepository.findByExternalRef(merchantTransId) ?: return
         if (payment.gateway != PaymentGatewayCode.CLICK) return
         if (payment.kind != PaymentKind.CONSULTATION && payment.kind != PaymentKind.TREATMENT_PLAN) return
-        if (payment.status == PaymentStatus.PAID) return
+        if (!mayClose(payment)) return
         payment.status = PaymentStatus.CANCELLED
         payment.failureReason = detail
         payment.updatedAt = Instant.now()
@@ -642,12 +645,24 @@ class PaymentService(
             !gatewayPaymentId.isNullOrBlank() -> paymentRepository.findByGatewayPaymentId(gatewayPaymentId)
             else -> null
         } ?: return
-        if (payment.status == PaymentStatus.PAID || payment.status == PaymentStatus.REFUNDED) return
+        if (!mayClose(payment)) return
         payment.status = if (expired) PaymentStatus.CANCELLED else PaymentStatus.FAILED
         payment.failureReason = if (expired) "Checkout expired" else "Payment failed"
         payment.updatedAt = Instant.now()
         paymentRepository.save(payment)
         payment.appointment?.id?.let { settlement.onGatewayFailed(it, expired) }
+    }
+
+    /**
+     * Locks the visit, then the payment row (the order of the paid path and of a refund), and says whether the row may
+     * still be closed. The status is read under the lock by SQL: the entity in memory may be older than the row, so a
+     * success committed after this callback read it, or a failure already recorded, is never overwritten.
+     * ponytail: only the two gateway callbacks; cancelOpenConsultation still closes from an unlocked read (O23).
+     */
+    private fun mayClose(payment: Payment): Boolean {
+        payment.appointment?.id?.let { appointmentRepository.findByIdForUpdate(it) }
+        val now = paymentRepository.lockStatusById(payment.id) ?: return false
+        return now != PaymentStatus.PAID.name && now != PaymentStatus.REFUNDED.name && now != PaymentStatus.FAILED.name
     }
 
     /** Releases the slot locally. The provider session is left to expire on its own. */

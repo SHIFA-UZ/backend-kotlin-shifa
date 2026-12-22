@@ -52,4 +52,8 @@ interface PaymentRepository : JpaRepository<Payment, Long> {
         @Param("amountMinor") amountMinor: Long,
         @Param("installmentItemId") installmentItemId: Long?,
     ): List<Payment>
+
+    /** Row lock, and the status as committed now (the entity in memory may be older than the row). */
+    @Query(value = "SELECT status FROM payments WHERE id = :id FOR UPDATE", nativeQuery = true)
+    fun lockStatusById(@Param("id") id: Long): String?
 }
