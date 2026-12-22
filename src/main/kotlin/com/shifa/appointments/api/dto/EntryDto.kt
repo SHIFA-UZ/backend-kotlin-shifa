@@ -24,4 +24,6 @@ data class EntryDto(
     val attachmentCount: Int = 0,
     /** APPOINTMENT entries: whether it is a video visit; null for the other types. */
     val isVideo: Boolean? = null,
+    /** APPOINTMENT entries: paid, then cancelled; staff owe the patient a refund by hand. */
+    val refundRequired: Boolean = false,
 )

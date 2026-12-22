@@ -96,6 +96,8 @@ class AppointmentController(
         val joinWindow: JoinWindowDto? = null,
         /** The earlier appointment this visit follows up (BE-20). */
         val followUpOf: Long? = null,
+        /** Paid, then cancelled: staff owe the patient a refund by hand. */
+        val refundRequired: Boolean = false,
     )
 
     @GetMapping("/{appointmentId}")
@@ -149,6 +151,7 @@ class AppointmentController(
             cancelNote = appointment.cancelNote,
             joinWindow = JoinWindowDto.of(appointment.videoJoinWindow()),
             followUpOf = appointment.followUpOfAppointmentId,
+            refundRequired = appointment.refundRequired,
         )
     }
 

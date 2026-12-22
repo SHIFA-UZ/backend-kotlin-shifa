@@ -262,6 +262,7 @@ class CalendarController(
                         briefingStatus = briefStatus,
                         attachmentCount = attachmentCount,
                         isVideo = ap.isVideoConsultation,
+                        refundRequired = ap.refundRequired,
                     )
                 )
             }

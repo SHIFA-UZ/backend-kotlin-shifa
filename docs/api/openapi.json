@@ -5145,6 +5145,9 @@
               "null"
             ]
           },
+          "refundRequired": {
+            "type": "boolean"
+          },
           "signatureRequested": {
             "type": "boolean"
           },
@@ -5164,6 +5167,7 @@
         "required": [
           "attachmentCount",
           "endAt",
+          "refundRequired",
           "signatureRequested",
           "startAt",
           "type"
