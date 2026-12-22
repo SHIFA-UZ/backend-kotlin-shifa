@@ -8,7 +8,6 @@ import com.shifa.clinics.application.ClinicFinanceAccessService
 import com.shifa.clinics.application.ClinicFinanceAuditService
 import com.shifa.payments.domain.PaymentLine
 import com.shifa.payments.domain.PaymentLineSource
-import com.shifa.payments.domain.PaymentLineStatus
 import com.shifa.payments.domain.PaymentRefund
 import com.shifa.payments.domain.RefundReason
 import com.shifa.payments.domain.RefundRoute
@@ -55,8 +54,8 @@ class PaymentRefundService(
     fun record(principal: Any, clinicId: Long, ref: String, command: RecordRefundCommand): RefundRecorded {
         financeAccess.assertFinanceAdmin(principal, clinicId)
         // Another clinic's payment, a failed attempt and an unknown reference all answer "not found".
-        val number = AppointmentPaymentRules.parsePaymentRef(ref) ?: notFound()
-        val found = clinicLine(clinicId, number) ?: notFound()
+        val number = AppointmentPaymentRules.parsePaymentRef(ref) ?: clinicPaymentNotFound()
+        val found = ledger.clinicLine(clinicId, number) ?: clinicPaymentNotFound()
         // Before the replay lookup, so a repeat with another route never gets an old answer.
         if (command.route != RefundRoute.CLINIC) {
             conflict("Only a refund returned by the clinic can be recorded", "REFUND_ROUTE_NOT_AVAILABLE")
@@ -65,14 +64,14 @@ class PaymentRefundService(
         refunds.findByRefundedByUserIdAndIdempotencyKey(actorId, command.idempotencyKey)?.let { return replay(it, found, command) }
 
         val visit = found.appointmentId?.let { appointments.findByIdForUpdate(it).orElse(null) }
-        if (!ledger.lockLine(found.source, found.sourceId)) notFound()
+        if (!ledger.lockLine(found.source, found.sourceId)) clinicPaymentNotFound()
         // Read again under the locks: a second refund of this payment waits above and sees the first one here.
         val visitLines = if (visit != null) {
-            ledger.lines(LineFilter().appointment(visit.id).statuses(PAID_STATUSES), LineOrder.PAID_AT, false, Int.MAX_VALUE, 0)
+            ledger.lines(LineFilter().appointment(visit.id).statuses(CLINIC_LINE_STATUSES), LineOrder.PAID_AT, false, Int.MAX_VALUE, 0)
         } else {
-            listOfNotNull(clinicLine(clinicId, number))
+            listOfNotNull(ledger.clinicLine(clinicId, number))
         }
-        val line = visitLines.firstOrNull { it.isSameAs(found) } ?: notFound()
+        val line = visitLines.firstOrNull { it.isSameAs(found) } ?: clinicPaymentNotFound()
         val refundable = line.collectedMinor
         if (command.amountMinor > refundable) exceedsRemaining(refundable)
 
@@ -113,9 +112,6 @@ class PaymentRefundService(
         return RefundRecorded(refund.id, line.ref, refundable - command.amountMinor)
     }
 
-    private fun clinicLine(clinicId: Long, number: Long): PaymentLine? =
-        ledger.lines(LineFilter().clinic(clinicId).statuses(PAID_STATUSES).number(number), LineOrder.PAID_AT, true, 1, 0).firstOrNull()
-
     /** Same actor and key: the stored refund when parent, amount and route match; nothing is written. */
     private fun replay(existing: PaymentRefund, line: PaymentLine, command: RecordRefundCommand): RefundRecorded {
         val parent = if (line.source == PaymentLineSource.ONLINE) existing.onlinePaymentId else existing.ledgerPaymentId
@@ -150,16 +146,9 @@ class PaymentRefundService(
 
     private fun PaymentLine.isSameAs(other: PaymentLine) = source == other.source && sourceId == other.sourceId
 
-    private fun notFound(): Nothing = throw CodedStatusException(HttpStatus.NOT_FOUND, "Payment not found", ErrorCode.NOT_FOUND)
-
     private fun exceedsRemaining(refundableMinor: Long): Nothing =
         conflict("The refund is more than is left to refund", "REFUND_EXCEEDS_REMAINING", mapOf("refundableMinor" to refundableMinor))
 
     private fun conflict(message: String, reason: String, extra: Map<String, Any> = emptyMap()): Nothing =
         throw CodedStatusException(HttpStatus.CONFLICT, message, ErrorCode.CONFLICT, extra = mapOf("reason" to reason) + extra)
-
-    private companion object {
-        /** The lines that hold (or held) money; failed attempts are never refundable. */
-        val PAID_STATUSES = listOf(PaymentLineStatus.PAID, PaymentLineStatus.PARTIALLY_REFUNDED, PaymentLineStatus.REFUNDED)
-    }
 }

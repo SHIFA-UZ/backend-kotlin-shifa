@@ -30,16 +30,10 @@ class TreatmentPlanPayments(private val repo: TreatmentPlanPaymentRepository) {
     fun save(entity: TreatmentPlanPayment): TreatmentPlanPayment = repo.save(entity)
 
     @org.springframework.transaction.annotation.Transactional(readOnly = true)
-    fun findSettlementByAppointmentId(appointmentId: Long): TreatmentPlanPayment? = repo.findSettlementByAppointmentId(appointmentId)
-
-    @org.springframework.transaction.annotation.Transactional(readOnly = true)
     fun findSettlementsByAppointmentIds(appointmentIds: Collection<Long>): List<TreatmentPlanPayment> =
         if (appointmentIds.isEmpty()) emptyList() else repo.findSettlementsByAppointmentIds(appointmentIds)
 
     @org.springframework.transaction.annotation.Transactional(readOnly = true)
     fun findSettlementsByClinicSince(clinicId: Long, since: java.time.OffsetDateTime): List<TreatmentPlanPayment> =
         repo.findSettlementsByClinicSince(clinicId, since)
-
-    @org.springframework.transaction.annotation.Transactional(readOnly = true)
-    fun findByPaymentNumber(paymentNumber: Long): TreatmentPlanPayment? = repo.findByPaymentNumber(paymentNumber)
 }

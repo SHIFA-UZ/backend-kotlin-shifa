@@ -1,7 +1,6 @@
 package com.shifa.clinics.application
 
 import com.shifa.appointments.application.Appointments
-import com.shifa.appointments.domain.Appointment
 import com.shifa.auth.application.Users
 import com.shifa.clinics.domain.AppointmentPaymentNotCollected
 import com.shifa.clinics.infrastructure.AppointmentPaymentNotCollectedRepository
@@ -55,9 +54,10 @@ class AppointmentPaymentNotCollectedService(
         val actor = users.findById(clinicAccess.resolveBookingActorUserId(principal)).orElse(null) // G3
             ?: throw ResponseStatusException(HttpStatus.UNAUTHORIZED)
         val appointment = appointments.findByIdForUpdate(appointmentId).orElse(null) // G4: the visit's row lock
-            ?.takeIf { clinicVisits.isClinicVisit(it, clinicId) }
+            ?.takeIf { clinicVisits.clinicIdOf(it) == clinicId }
             ?: throw ResponseStatusException(HttpStatus.NOT_FOUND, "Appointment not found")
-        assertMarkable(appointment, clinicId) // G5 to G7
+        AppointmentPaymentRules.assertAwaitsPayment(appointment, clinicId) { paymentsRepo.findSettlementByAppointmentId(appointment.id) } // G5, G6
+        AppointmentPaymentRules.assertVisitDayReached(appointment, requireNotNull(appointment.doctor.practiceClinic), clock) // G7
 
         marks.findByAppointment_Id(appointment.id)?.let { existing ->
             // A repeat by the same clinic answers the first mark; another clinic's mark is never shown (shared clinic rule).
@@ -94,25 +94,6 @@ class AppointmentPaymentNotCollectedService(
         markedByUserId = createdByUser?.id,
         markedByName = actorNames.displayName(createdByUser),
     )
-
-    private fun assertMarkable(appointment: Appointment, clinicId: Long) {
-        if (appointment.paymentStatus == Appointment.PaymentStatus.PAID) {
-            AppointmentPaymentRules.alreadyConfirmed(paymentsRepo.findSettlementByAppointmentId(appointment.id), clinicId)
-        }
-        if (!AppointmentPaymentRules.awaitsPayment(appointment)) {
-            AppointmentPaymentRules.notConfirmable(
-                when {
-                    appointment.paymentStatus != Appointment.PaymentStatus.PAY_IN_CLINIC -> "NOT_PAY_IN_CLINIC"
-                    appointment.status !in AppointmentPaymentRules.OPEN_VISIT_STATUSES -> "VISIT_NOT_OPEN"
-                    else -> "NO_PRICE"
-                },
-            )
-        }
-        val clinic = requireNotNull(appointment.doctor.practiceClinic)
-        if (!AppointmentPaymentRules.visitDayReached(appointment, clinic, clock)) {
-            AppointmentPaymentRules.tooEarly(appointment, clinic, clock)
-        }
-    }
 
     /** The body the bean-validation handler gives a blank field. */
     private fun blankReason(): Nothing = throw CodedStatusException(

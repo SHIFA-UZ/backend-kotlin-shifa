@@ -21,7 +21,7 @@ object PaymentLedgerSql {
     /** The service shown on a line: the one chosen at the desk, else the appointment's snapshot. */
     const val SERVICE_TITLE = "COALESCE(pl.desk_service_title, a.service_title)"
 
-    private fun doctorName(d: String) = "NULLIF(TRIM(CONCAT($d.first_name, ' ', $d.last_name)), '')"
+    internal fun doctorName(d: String) = "NULLIF(TRIM(CONCAT($d.first_name, ' ', $d.last_name)), '')"
 
     /** The display name of a user who recorded money: the doctor profile's name, else the staff name. */
     fun userName(u: String, d: String): String =

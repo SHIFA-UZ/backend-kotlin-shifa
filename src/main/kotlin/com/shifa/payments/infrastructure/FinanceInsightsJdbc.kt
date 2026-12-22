@@ -81,7 +81,7 @@ class FinanceInsightsJdbc(private val ledger: PaymentLedgerJdbc) {
     /** Q4: the [limit] doctors (of the visit) with the most collected; a line whose visit was deleted has no doctor (null). */
     fun byDoctor(f: LineFilter, limit: Int): List<DoctorSums> = ledger.query(
         """
-            SELECT a.doctor_id, NULLIF(TRIM(CONCAT(d.first_name, ' ', d.last_name)), '') AS doctor_name,
+            SELECT a.doctor_id, ${PaymentLedgerSql.doctorName("d")} AS doctor_name,
                    COUNT(*) AS payment_count, SUM(pl.amount_minor - pl.refunded_minor) AS collected_minor
             ${PaymentLedgerSql.FROM_JOINS}
             ${f.whereSql}

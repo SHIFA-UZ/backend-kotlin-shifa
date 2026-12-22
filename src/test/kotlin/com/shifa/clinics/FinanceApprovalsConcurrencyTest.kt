@@ -7,7 +7,6 @@ import com.shifa.clinics.application.ConfirmPaymentCommand
 import com.shifa.clinics.application.DeskPaymentAccess
 import com.shifa.clinics.application.DeskPaymentCommand
 import com.shifa.clinics.application.DeskPaymentService
-import com.shifa.clinics.application.TreatmentPlanStatusService
 import com.shifa.clinics.domain.TreatmentPlanPayment
 import com.shifa.clinics.infrastructure.TreatmentPlanRepository
 import com.shifa.shared.CodedStatusException
@@ -60,7 +59,6 @@ class FinanceApprovalsConcurrencyTest {
     @Autowired lateinit var notCollected: AppointmentPaymentNotCollectedService
     @Autowired lateinit var deskPayments: DeskPaymentService
     @Autowired lateinit var plans: TreatmentPlanRepository
-    @Autowired lateinit var planStatus: TreatmentPlanStatusService
 
     companion object {
         @JvmStatic
@@ -225,22 +223,6 @@ class FinanceApprovalsConcurrencyTest {
         }
         assertEquals("ON_HOLD", jdbc.queryForObject("SELECT status FROM treatment_plans WHERE id = ?", String::class.java, planId))
         assertEquals(10_000L, count("SELECT paid_amount_minor FROM treatment_plans WHERE id = ?", planId))
-    }
-
-    /** Moved here from the integration class: the plan-completion check runs in a transaction of its own (REQUIRES_NEW). */
-    @Test
-    fun `completing a confirmed visit does not complete the visit plan and writes the patient nothing`() {
-        val planId = visitPlan()
-        val v = visit()
-        assertEquals(planId, confirm(owner(), v).treatmentPlanId)
-        jdbc.update("UPDATE appointments SET status = 'COMPLETED' WHERE id = ?", v)
-        val notices = "SELECT count(*) FROM notifications WHERE patient_id = ?"
-        val before = count(notices, patientId)
-
-        planStatus.maybeAutoCompletePlansForAppointment(v) // what the visit lifecycle calls on completion
-
-        assertEquals("ACTIVE", jdbc.queryForObject("SELECT status FROM treatment_plans WHERE id = ?", String::class.java, planId))
-        assertEquals(before, count(notices, patientId))
     }
 
     /** Final check 7: the clause of the row locks a confirm takes, read from the statement while it waits for each lock. */

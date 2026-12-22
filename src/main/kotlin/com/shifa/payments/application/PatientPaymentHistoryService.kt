@@ -82,9 +82,7 @@ class PatientPaymentHistoryService(
     companion object {
         private const val MAX_PAGE_SIZE = 50
         private const val REFUNDED = "REFUNDED"
-        private val PATIENT_STATUSES = listOf(
-            PaymentLineStatus.PAID, PaymentLineStatus.PARTIALLY_REFUNDED, PaymentLineStatus.REFUNDED, PaymentLineStatus.FAILED,
-        )
+        private val PATIENT_STATUSES = CLINIC_LINE_STATUSES + PaymentLineStatus.FAILED
 
         fun receiptNotFound(): Nothing = throw ResponseStatusException(HttpStatus.NOT_FOUND, "Receipt not found")
     }

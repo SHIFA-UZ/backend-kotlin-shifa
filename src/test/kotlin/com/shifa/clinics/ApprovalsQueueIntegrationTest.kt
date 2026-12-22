@@ -136,7 +136,7 @@ class ApprovalsQueueIntegrationTest {
             assertEquals(setOf(backAway), queueOf(a))
             for (clinic in listOf(a, b)) {
                 val loaded = appointments.findAllById(all)
-                assertEquals(clinicVisits.clinicVisitsAmong(loaded, clinic.id), queueOf(clinic), clinic.name)
+                assertEquals(clinicVisits.clinicIdsOf(loaded).filterValues { it == clinic.id }.keys, queueOf(clinic), clinic.name)
             }
         }
     }

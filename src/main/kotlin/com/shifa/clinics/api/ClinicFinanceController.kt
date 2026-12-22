@@ -1190,7 +1190,6 @@ class ClinicFinanceController(
     )
 
     /** [names] caches actor names per user while a list is mapped. */
-    /** [names] caches actor names per user while a list is mapped. */
     private fun toPaymentDto(p: TreatmentPlanPayment, names: MutableMap<Long, String?> = HashMap()) = PaymentHistoryDto(
         id = p.id,
         treatmentPlanId = p.plan.id,

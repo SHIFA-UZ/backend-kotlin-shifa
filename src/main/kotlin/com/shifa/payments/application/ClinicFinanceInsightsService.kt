@@ -14,8 +14,6 @@ import com.shifa.payments.domain.ServiceSums
 import com.shifa.payments.domain.TrendCell
 import com.shifa.payments.infrastructure.FinanceInsightsJdbc
 import com.shifa.payments.infrastructure.LineFilter
-import com.shifa.shared.CodedStatusException
-import com.shifa.shared.ErrorCode
 import org.springframework.http.HttpStatus
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Isolation
@@ -107,11 +105,11 @@ class ClinicFinanceInsightsService(
 ) {
     fun insights(principal: Any, clinicId: Long, query: ClinicFinanceInsightsQuery): ClinicFinanceInsights {
         financeAccess.assertFinanceAdmin(principal, clinicId)
-        val channel = query.channel?.let { c -> PaymentChannel.entries.firstOrNull { it.name == c } ?: invalid("channel") }
-        if (query.currency != null && !CURRENCY.matches(query.currency)) invalid("currency")
+        val channel = query.channel?.let { c -> PaymentChannel.entries.firstOrNull { it.name == c } ?: invalidParameter("channel") }
+        if (query.currency != null && !CURRENCY.matches(query.currency)) invalidParameter("currency")
         val clinic = clinics.findById(clinicId).orElseThrow { ResponseStatusException(HttpStatus.NOT_FOUND, "Clinic not found") }
         val zone = AppointmentPaymentRules.zoneOf(clinic)
-        val period = query.period.takeIf { it in PERIODS }?.let { FinancePeriod.resolve(it, zone, clock) } ?: invalid("period")
+        val period = query.period.takeIf { it in PERIODS }?.let { FinancePeriod.resolve(it, zone, clock) } ?: invalidParameter("period")
         val currency = query.currency ?: clinic.currency
         val from = checkNotNull(period.from)
         val to = checkNotNull(period.to)
@@ -119,7 +117,7 @@ class ClinicFinanceInsightsService(
 
         // History's filter for the same parameters, plus the currency: the KPI test compares the two.
         fun filter(from: Instant?, to: Instant?, currency: String?) = LineFilter().clinic(clinicId)
-            .statuses(ClinicPaymentHistoryService.CLINIC_STATUSES).currency(currency).doctor(query.doctorId).channel(channel)
+            .statuses(CLINIC_LINE_STATUSES).currency(currency).doctor(query.doctorId).channel(channel)
             .paidFrom(from).paidBefore(to)
         val f = filter(from, to, currency)
 
@@ -150,9 +148,6 @@ class ClinicFinanceInsightsService(
             heatmap = insights.heatmap(f, zone),
         )
     }
-
-    private fun invalid(parameter: String): Nothing =
-        throw CodedStatusException(HttpStatus.BAD_REQUEST, "Invalid value for parameter '$parameter'", ErrorCode.VALIDATION)
 
     companion object {
         private val PERIODS = setOf("30d", "mtd", "3m", "6m")

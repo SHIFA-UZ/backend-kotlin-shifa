@@ -69,7 +69,7 @@ class AppointmentPaymentConfirmationService(
         val actor = users.findById(clinicAccess.resolveBookingActorUserId(principal)).orElse(null) // G3
             ?: throw ResponseStatusException(HttpStatus.UNAUTHORIZED)
         val appointment = appointments.findByIdForUpdate(appointmentId).orElse(null) // G4: the visit's row lock
-            ?.takeIf { clinicVisits.isClinicVisit(it, clinicId) }
+            ?.takeIf { clinicVisits.clinicIdOf(it) == clinicId }
             ?: throw ResponseStatusException(HttpStatus.NOT_FOUND, "Appointment not found")
         assertConfirmable(appointment, clinicId) // G5 to G7 and the settlement backstop
 
@@ -124,24 +124,10 @@ class AppointmentPaymentConfirmationService(
     }
 
     private fun assertConfirmable(appointment: Appointment, clinicId: Long) {
-        if (appointment.paymentStatus == Appointment.PaymentStatus.PAID) {
-            AppointmentPaymentRules.alreadyConfirmed(paymentsRepo.findSettlementByAppointmentId(appointment.id), clinicId)
-        }
-        if (!AppointmentPaymentRules.awaitsPayment(appointment)) {
-            AppointmentPaymentRules.notConfirmable(
-                when {
-                    appointment.paymentStatus != Appointment.PaymentStatus.PAY_IN_CLINIC -> "NOT_PAY_IN_CLINIC"
-                    appointment.status !in AppointmentPaymentRules.OPEN_VISIT_STATUSES -> "VISIT_NOT_OPEN"
-                    else -> "NO_PRICE"
-                },
-            )
-        }
+        AppointmentPaymentRules.assertAwaitsPayment(appointment, clinicId) { paymentsRepo.findSettlementByAppointmentId(appointment.id) }
         // Backstop: with the V141 trigger a settled visit never reads PAY_IN_CLINIC again; one indexed read.
         paymentsRepo.findSettlementByAppointmentId(appointment.id)?.let { AppointmentPaymentRules.alreadyConfirmed(it, clinicId) }
-        val clinic = clinicOf(appointment)
-        if (!AppointmentPaymentRules.visitDayReached(appointment, clinic, clock)) {
-            AppointmentPaymentRules.tooEarly(appointment, clinic, clock)
-        }
+        AppointmentPaymentRules.assertVisitDayReached(appointment, clinicOf(appointment), clock)
     }
 
     /** The clinic rule (G4) passed, so the practice clinic is the asked clinic. */

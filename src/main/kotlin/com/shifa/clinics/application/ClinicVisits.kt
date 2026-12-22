@@ -14,19 +14,6 @@ class ClinicVisits(
     private val memberships: ClinicMembershipRepository,
     private val clock: Clock,
 ) {
-    @Transactional(readOnly = true)
-    fun isClinicVisit(appointment: Appointment, clinicId: Long): Boolean =
-        AppointmentPaymentRules.isClinicVisit(appointment, clinicId, membershipsOf(listOf(appointment)).values.flatten(), now())
-
-    /** Ids of the visits that are [clinicId]'s; one membership query for the list. */
-    @Transactional(readOnly = true)
-    fun clinicVisitsAmong(appointments: Collection<Appointment>, clinicId: Long): Set<Long> {
-        val byUser = membershipsOf(appointments)
-        val now = now()
-        return appointments.filter { AppointmentPaymentRules.isClinicVisit(it, clinicId, byUser[userIdOf(it)].orEmpty(), now) }
-            .map { it.id }.toSet()
-    }
-
     /** The practice clinic's id when the rule holds for it, else null. */
     @Transactional(readOnly = true)
     fun clinicIdOf(appointment: Appointment): Long? = clinicIdsOf(listOf(appointment))[appointment.id]

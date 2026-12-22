@@ -64,7 +64,7 @@ class ClinicVisitsTest {
     fun `a visit created after the doctor joined is the clinic's`() {
         val d = doctor(10L, clinicB)
         member(d, clinicB, "2026-01-01")
-        assertTrue(visits.isClinicVisit(visit(d, "2026-02-01"), clinicB.id))
+        assertTrue(visits.clinicIdOf(visit(d, "2026-02-01")) == clinicB.id)
     }
 
     @Test
@@ -72,14 +72,14 @@ class ClinicVisitsTest {
         val d = doctor(10L, clinicB)
         member(d, clinicB, "2026-03-01")
         val v = visit(d, "2026-02-01")
-        assertTrue(visits.isClinicVisit(v, clinicB.id))
+        assertTrue(visits.clinicIdOf(v) == clinicB.id)
         assertEquals(clinicB.id, visits.clinicIdOf(v))
     }
 
     @Test
     fun `a doctor with no membership row passes`() {
         val d = doctor(10L, clinicB)
-        assertTrue(visits.isClinicVisit(visit(d, "2026-02-01"), clinicB.id))
+        assertTrue(visits.clinicIdOf(visit(d, "2026-02-01")) == clinicB.id)
     }
 
     @Test
@@ -88,8 +88,8 @@ class ClinicVisitsTest {
         member(d, clinicA, "2026-01-01", active = false)
         member(d, clinicB, "2026-03-01")
         val v = visit(d, "2026-02-01")
-        assertFalse(visits.isClinicVisit(v, clinicB.id))
-        assertFalse(visits.isClinicVisit(v, clinicA.id))
+        assertFalse(visits.clinicIdOf(v) == clinicB.id)
+        assertFalse(visits.clinicIdOf(v) == clinicA.id)
         assertNull(visits.clinicIdOf(v))
     }
 
@@ -98,15 +98,15 @@ class ClinicVisitsTest {
         val d = doctor(10L, clinicB)
         member(d, clinicA, "2026-01-01", active = false)
         member(d, clinicB, "2026-03-01")
-        assertTrue(visits.isClinicVisit(visit(d, "2026-04-01"), clinicB.id))
+        assertTrue(visits.clinicIdOf(visit(d, "2026-04-01")) == clinicB.id)
     }
 
     @Test
     fun `a visit of a doctor who practises elsewhere fails`() {
         val d = doctor(10L, clinicA)
         member(d, clinicB, "2026-01-01")
-        assertFalse(visits.isClinicVisit(visit(d, "2026-02-01"), clinicB.id))
-        assertFalse(visits.isClinicVisit(visit(doctor(11L, null), "2026-02-01"), clinicB.id))
+        assertFalse(visits.clinicIdOf(visit(d, "2026-02-01")) == clinicB.id)
+        assertFalse(visits.clinicIdOf(visit(doctor(11L, null), "2026-02-01")) == clinicB.id)
     }
 
     @Test
@@ -115,9 +115,9 @@ class ClinicVisitsTest {
         member(d, clinicA, "2026-01-01", active = false)
         member(d, clinicB, "2026-03-01")
         clock = clockAt("2026-04-01")
-        assertTrue(visits.isClinicVisit(visit(d, null), clinicB.id))
+        assertTrue(visits.clinicIdOf(visit(d, null)) == clinicB.id)
         clock = clockAt("2026-02-01")
-        assertFalse(visits.isClinicVisit(visit(d, null), clinicB.id))
+        assertFalse(visits.clinicIdOf(visit(d, null)) == clinicB.id)
     }
 
     @Test
@@ -127,7 +127,7 @@ class ClinicVisitsTest {
         val list = (1..20).map { visit(doctors[it % 3], "2026-02-01", id = it.toLong()) }
         val service = visits
 
-        val ofB = service.clinicVisitsAmong(list, clinicB.id)
+        val ofB = service.clinicIdsOf(list).filterValues { it == clinicB.id }.keys
         val lookups = mockingDetails(repo).invocations.filter { it.method.name == "findByUserIdIn" }
         assertEquals(1, lookups.size)
         assertEquals(setOf(10L, 11L, 12L), (lookups.single().arguments[0] as Collection<*>).toSet())
@@ -139,7 +139,7 @@ class ClinicVisitsTest {
         assertEquals(clinicB.id, ids[3L]) // doctor 10, practice B
         assertNull(ids[2L]) // doctor 12 practises at A but joined only B before the visit
 
-        service.clinicVisitsAmong(emptyList(), clinicB.id)
+        assertTrue(service.clinicIdsOf(emptyList()).filterValues { it == clinicB.id }.keys.isEmpty())
         service.clinicIdsOf(emptyList())
         assertEquals(2, mockingDetails(repo).invocations.count { it.method.name == "findByUserIdIn" })
     }

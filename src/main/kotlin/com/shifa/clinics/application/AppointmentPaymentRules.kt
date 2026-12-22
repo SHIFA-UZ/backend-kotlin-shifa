@@ -56,7 +56,26 @@ object AppointmentPaymentRules {
     /** "PAY-12", "pay-12", "12", "#PAY-12" (spaces around allowed) → 12; anything else → null. */
     fun parsePaymentRef(text: String): Long? = PAYMENT_REF.matchEntire(text.trim())?.groupValues?.get(1)?.toLongOrNull()
 
-    // The 409 bodies of gates G5 to G7, shared by confirm and "not collected".
+    // Gates G5 to G7 and their 409 bodies, shared by confirm and "not collected".
+
+    /** G5 then G6. [settlement] (the visit's settlement row) is read only for a PAID visit. */
+    fun assertAwaitsPayment(appointment: Appointment, clinicId: Long, settlement: () -> TreatmentPlanPayment?) {
+        if (appointment.paymentStatus == Appointment.PaymentStatus.PAID) alreadyConfirmed(settlement(), clinicId)
+        if (!awaitsPayment(appointment)) {
+            notConfirmable(
+                when {
+                    appointment.paymentStatus != Appointment.PaymentStatus.PAY_IN_CLINIC -> "NOT_PAY_IN_CLINIC"
+                    appointment.status !in OPEN_VISIT_STATUSES -> "VISIT_NOT_OPEN"
+                    else -> "NO_PRICE"
+                },
+            )
+        }
+    }
+
+    /** G7. */
+    fun assertVisitDayReached(appointment: Appointment, clinic: Clinic, clock: Clock) {
+        if (!visitDayReached(appointment, clinic, clock)) tooEarly(appointment, clinic, clock)
+    }
 
     /** G5. [settlement] = the visit's settlement row, if any; a clinic is told the reference only of a settlement it holds. */
     fun alreadyConfirmed(settlement: TreatmentPlanPayment?, clinicId: Long): Nothing {

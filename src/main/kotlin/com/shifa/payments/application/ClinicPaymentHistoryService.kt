@@ -9,14 +9,11 @@ import com.shifa.payments.domain.FinancePeriod
 import com.shifa.payments.domain.PaymentChannel
 import com.shifa.payments.domain.PaymentLine
 import com.shifa.payments.domain.PaymentLineSource
-import com.shifa.payments.domain.PaymentLineStatus
 import com.shifa.payments.domain.PaymentRefundLine
 import com.shifa.payments.domain.PaymentTotals
 import com.shifa.payments.infrastructure.LineFilter
 import com.shifa.payments.infrastructure.LineOrder
 import com.shifa.payments.infrastructure.PaymentLedgerJdbc
-import com.shifa.shared.CodedStatusException
-import com.shifa.shared.ErrorCode
 import org.springframework.http.HttpStatus
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Isolation
@@ -65,20 +62,21 @@ class ClinicPaymentHistoryService(
 ) {
     fun history(principal: Any, clinicId: Long, query: ClinicPaymentHistoryQuery): ClinicPaymentHistoryPage {
         financeAccess.assertFinanceAdmin(principal, clinicId)
-        if (query.page < 0) invalid("page")
-        if (query.size !in 1..MAX_PAGE_SIZE) invalid("size")
-        val order = SORT_KEYS[query.sort] ?: invalid("sort")
+        if (query.page < 0) invalidParameter("page")
+        if (query.size !in 1..MAX_PAGE_SIZE) invalidParameter("size")
+        val order = SORT_KEYS[query.sort] ?: invalidParameter("sort")
         val descending = when (query.dir) {
             "desc" -> true
             "asc" -> false
-            else -> invalid("dir")
+            else -> invalidParameter("dir")
         }
-        val channel = query.channel?.let { c -> PaymentChannel.entries.firstOrNull { it.name == c } ?: invalid("channel") }
-        val statuses = query.status?.let { s -> listOf(CLINIC_STATUSES.firstOrNull { it.name == s } ?: invalid("status")) } ?: CLINIC_STATUSES
+        val channel = query.channel?.let { c -> PaymentChannel.entries.firstOrNull { it.name == c } ?: invalidParameter("channel") }
+        val statuses = query.status?.let { s -> listOf(CLINIC_LINE_STATUSES.firstOrNull { it.name == s } ?: invalidParameter("status")) }
+            ?: CLINIC_LINE_STATUSES
         val zone = AppointmentPaymentRules.zoneOf(
             clinics.findById(clinicId).orElseThrow { ResponseStatusException(HttpStatus.NOT_FOUND, "Clinic not found") },
         )
-        val period = FinancePeriod.resolve(query.period, zone, clock) ?: invalid("period")
+        val period = FinancePeriod.resolve(query.period, zone, clock) ?: invalidParameter("period")
 
         val filter = LineFilter().clinic(clinicId).statuses(statuses).channel(channel).doctor(query.doctorId)
             .paidFrom(period.from).paidBefore(period.to).search(query.q)
@@ -89,22 +87,15 @@ class ClinicPaymentHistoryService(
     /** A payment of another clinic, a failed attempt and an unknown reference are all "not found", never "forbidden". */
     fun detail(principal: Any, clinicId: Long, ref: String): ClinicPaymentDetail {
         financeAccess.assertFinanceAdmin(principal, clinicId)
-        val number = AppointmentPaymentRules.parsePaymentRef(ref) ?: notFound()
-        val filter = LineFilter().clinic(clinicId).statuses(CLINIC_STATUSES).number(number)
-        val line = ledger.lines(filter, LineOrder.PAID_AT, true, 1, 0).firstOrNull() ?: notFound()
+        val number = AppointmentPaymentRules.parsePaymentRef(ref) ?: clinicPaymentNotFound()
+        val line = ledger.clinicLine(clinicId, number) ?: clinicPaymentNotFound()
         // latestFor only reads a row; the receipt bytes are BE-W8's route. An app payment has no receipt (C7).
         val receipt = if (line.source == PaymentLineSource.LEDGER) receipts.latestFor(line.sourceId) else null
         return ClinicPaymentDetail(line, ledger.refunds(line.source, line.sourceId), receipt)
     }
 
-    private fun invalid(parameter: String): Nothing =
-        throw CodedStatusException(HttpStatus.BAD_REQUEST, "Invalid value for parameter '$parameter'", ErrorCode.VALIDATION)
-
-    private fun notFound(): Nothing = throw CodedStatusException(HttpStatus.NOT_FOUND, "Payment not found", ErrorCode.NOT_FOUND)
-
     companion object {
         const val MAX_PAGE_SIZE = 100
-        val CLINIC_STATUSES = listOf(PaymentLineStatus.PAID, PaymentLineStatus.PARTIALLY_REFUNDED, PaymentLineStatus.REFUNDED)
         private val SORT_KEYS = mapOf(
             "paidAt" to LineOrder.PAID_AT,
             "ref" to LineOrder.REF,
