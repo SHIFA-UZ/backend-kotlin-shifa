@@ -675,6 +675,8 @@ class PaymentService(
         val provider: String,
         val amountMinor: Long,
         val currency: String,
+        /** Brand name to print (D17); apps must not build it from [provider]. */
+        val providerName: String,
     )
 
     @Transactional(readOnly = true)
@@ -697,7 +699,12 @@ class PaymentService(
             throw ResponseStatusException(HttpStatus.BAD_REQUEST, BookingPaymentPolicy.onlinePaymentUnavailable(price.currency))
         }
         return providers.map {
-            PaymentMethodQuote(provider = it.name, amountMinor = price.amountMinor, currency = price.currency.uppercase())
+            PaymentMethodQuote(
+                provider = it.name,
+                amountMinor = price.amountMinor,
+                currency = price.currency.uppercase(),
+                providerName = PaymentProviders.of(it.name).displayName,
+            )
         }
     }
 

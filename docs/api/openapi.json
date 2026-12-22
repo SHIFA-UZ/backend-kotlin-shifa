@@ -9947,12 +9947,16 @@
           },
           "provider": {
             "type": "string"
+          },
+          "providerName": {
+            "type": "string"
           }
         },
         "required": [
           "amountMinor",
           "currency",
-          "provider"
+          "provider",
+          "providerName"
         ],
         "type": "object"
       },
