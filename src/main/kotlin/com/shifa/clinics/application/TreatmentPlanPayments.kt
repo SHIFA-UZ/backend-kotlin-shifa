@@ -28,4 +28,18 @@ class TreatmentPlanPayments(private val repo: TreatmentPlanPaymentRepository) {
     @org.springframework.transaction.annotation.Transactional(readOnly = true)
     fun findByClinicAndPlanStatusesAndPatientIdsInRange(clinicId: Long, statuses: List<TreatmentPlan.Status>, patientIds: Collection<Long>, from: java.time.OffsetDateTime, to: java.time.OffsetDateTime, pageable: Pageable): List<TreatmentPlanPayment> = repo.findByClinicAndPlanStatusesAndPatientIdsInRange(clinicId, statuses, patientIds, from, to, pageable)
     fun save(entity: TreatmentPlanPayment): TreatmentPlanPayment = repo.save(entity)
+
+    @org.springframework.transaction.annotation.Transactional(readOnly = true)
+    fun findSettlementByAppointmentId(appointmentId: Long): TreatmentPlanPayment? = repo.findSettlementByAppointmentId(appointmentId)
+
+    @org.springframework.transaction.annotation.Transactional(readOnly = true)
+    fun findSettlementsByAppointmentIds(appointmentIds: Collection<Long>): List<TreatmentPlanPayment> =
+        if (appointmentIds.isEmpty()) emptyList() else repo.findSettlementsByAppointmentIds(appointmentIds)
+
+    @org.springframework.transaction.annotation.Transactional(readOnly = true)
+    fun findSettlementsByClinicSince(clinicId: Long, since: java.time.OffsetDateTime): List<TreatmentPlanPayment> =
+        repo.findSettlementsByClinicSince(clinicId, since)
+
+    @org.springframework.transaction.annotation.Transactional(readOnly = true)
+    fun findByPaymentNumber(paymentNumber: Long): TreatmentPlanPayment? = repo.findByPaymentNumber(paymentNumber)
 }

@@ -107,6 +107,13 @@ data class PaymentHistoryDto(
     /** The person who recorded it; null for a copy of an online payment. */
     val recordedByUserId: Long? = null,
     val recordedByName: String? = null,
+    /** D5: the shared payment number and its `PAY-n` text; null on a copy of an online payment. */
+    val paymentNumber: Long? = null,
+    val paymentRef: String? = null,
+    /** `APPOINTMENT_SETTLEMENT` for a confirmed pay-in-clinic visit; null for other rows. */
+    val kind: String? = null,
+    /** The desk's free-text reference number. */
+    val reference: String? = null,
 )
 
 data class InstallmentItemSpecDto(

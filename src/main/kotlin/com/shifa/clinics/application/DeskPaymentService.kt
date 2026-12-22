@@ -10,9 +10,11 @@ import com.shifa.clinics.domain.TreatmentPlanPayment
 import com.shifa.clinics.infrastructure.FinancialRecordRepository
 import com.shifa.clinics.infrastructure.InstallmentItemRepository
 import com.shifa.clinics.infrastructure.TreatmentPlanLineRepository
+import com.shifa.clinics.infrastructure.TreatmentPlanPaymentRepository
 import com.shifa.clinics.infrastructure.TreatmentPlanRepository
 import com.shifa.shared.CodedStatusException
 import com.shifa.shared.ErrorCode
+import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.http.HttpStatus
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -25,6 +27,9 @@ enum class DeskPaymentAccess {
 
     /** `assertPrincipalMayAccessClinic` + `assertPatientVisible` (`POST /treatment-plans/{planId}/payments`). */
     PLAN_ROUTE,
+
+    /** `assertPrincipalMayAccessClinic` + `assertCanConfirmPayments` (confirm a pay-in-clinic visit). */
+    CONFIRM_ROUTE,
 }
 
 data class DeskPaymentCommand(
@@ -40,6 +45,8 @@ data class DeskPaymentCommand(
     /** null (installed builds): an overpayment is accepted and audited; false: refused with 409; true: accepted. */
     val allowOverpayment: Boolean? = null,
     val auditAction: String = "RECORD_PAYMENT",
+    /** Set when the payment settles a pay-in-clinic visit ([linkedAppointment]). */
+    val settlement: TreatmentPlanFinanceService.SettlementDetails? = null,
 )
 
 /**
@@ -50,6 +57,7 @@ data class DeskPaymentCommand(
 class DeskPaymentService(
     private val plans: TreatmentPlanRepository,
     private val linesRepo: TreatmentPlanLineRepository,
+    private val paymentsRepo: TreatmentPlanPaymentRepository,
     private val financialRecords: FinancialRecordRepository,
     private val installmentItems: InstallmentItemRepository,
     private val financeService: TreatmentPlanFinanceService,
@@ -72,6 +80,7 @@ class DeskPaymentService(
         when (command.access) {
             DeskPaymentAccess.FINANCE_ROUTE -> financeAccess.assertCanManagePatientFinance(command.principal, clinicId, patientId)
             DeskPaymentAccess.PLAN_ROUTE -> clinicAccess.assertPatientVisible(command.principal, patientId)
+            DeskPaymentAccess.CONFIRM_ROUTE -> financeAccess.assertCanConfirmPayments(command.principal, clinicId)
         }
         val actor = actorOf(command.principal)
         val record = command.financialRecordId?.let { lockRecord(it, plan, patientId, currency) }
@@ -92,10 +101,19 @@ class DeskPaymentService(
             recordedByUser = actor,
             financialRecord = record,
             linkedAppointment = command.linkedAppointment,
+            settlement = command.settlement,
         )
+        val settlement = command.settlement?.let {
+            mapOf(
+                "appointmentId" to command.linkedAppointment?.id,
+                "expectedAmountMinor" to it.expectedAmountMinor,
+                "referenceGiven" to !it.reference.isNullOrBlank(),
+            )
+        }.orEmpty()
         auditService.record(
             clinicId, actor.id, command.auditAction, "TREATMENT_PLAN_PAYMENT", payment.id,
-            mapOf(
+            settlement + mapOf(
+                "paymentNumber" to payment.paymentNumber,
                 "amountMinor" to command.amountMinor,
                 "currency" to currency,
                 "method" to command.method.name,
@@ -128,6 +146,9 @@ class DeskPaymentService(
         financeAccess.assertCanManagePatientFinance(principal, clinicId, patientIdOf(plan))
         val actor = actorOf(principal)
         val item = installmentItems.findByIdForUpdate(itemId).orElse(null) ?: notFound("Installment item not found")
+        // The item row has no version column and old writers save it whole, so a paid item can read PENDING again;
+        // its payment row cannot be undone that way (unique index ux_tpp_installment_item, V140).
+        if (paymentsRepo.existsByInstallmentItemId(itemId)) badRequest("Already paid")
         when (item.status) {
             InstallmentItem.Status.PAID -> badRequest("Already paid")
             InstallmentItem.Status.CANCELLED -> badRequest("Cannot pay a cancelled installment")
@@ -137,7 +158,12 @@ class DeskPaymentService(
         val currency = normalized(item.currency)
         assertPlanCurrency(plan.id, currency)
 
-        val payment = financeService.recordPaymentAndSync(plan.id, item.amountMinor, currency, method, memo?.trim(), actor)
+        val payment = try {
+            financeService.recordPaymentAndSync(plan.id, item.amountMinor, currency, method, memo?.trim(), actor, installmentItemId = itemId)
+        } catch (e: DataIntegrityViolationException) {
+            if (e.mostSpecificCause.message?.contains(INSTALLMENT_INDEX) == true) badRequest("Already paid")
+            throw e
+        }
         val updated = installmentService.markInstallmentPaid(itemId, payment)
         auditService.record(
             clinicId, actor.id, "INSTALLMENT_PAID", "INSTALLMENT_ITEM", itemId,
@@ -182,6 +208,7 @@ class DeskPaymentService(
 
     private companion object {
         val CURRENCY_CODE = Regex("[A-Z]{3}")
+        const val INSTALLMENT_INDEX = "ux_tpp_installment_item"
     }
 
     private fun notFound(reason: String?): Nothing = throw ResponseStatusException(HttpStatus.NOT_FOUND, reason)

@@ -124,6 +124,8 @@ class IdempotencyFilter(
             Regex("/api/clinics/\\d+/finance/payments"),
             Regex("/api/clinics/\\d+/finance/installment-items/\\d+/mark-paid"),
             Regex("/api/clinics/\\d+/appointments/\\d+/visit-charges"),
+            Regex("/api/clinics/\\d+/finance/appointments/\\d+/confirm-payment"),
+            Regex("/api/clinics/\\d+/finance/appointments/\\d+/not-collected"),
         )
 
         fun covers(path: String): Boolean = COVERED.any { it.matches(path) }

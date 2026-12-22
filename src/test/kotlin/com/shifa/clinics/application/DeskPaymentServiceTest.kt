@@ -12,12 +12,14 @@ import com.shifa.clinics.domain.TreatmentPlanPayment
 import com.shifa.clinics.infrastructure.FinancialRecordRepository
 import com.shifa.clinics.infrastructure.InstallmentItemRepository
 import com.shifa.clinics.infrastructure.TreatmentPlanLineRepository
+import com.shifa.clinics.infrastructure.TreatmentPlanPaymentRepository
 import com.shifa.clinics.infrastructure.TreatmentPlanRepository
 import com.shifa.patients.domain.PatientProfile
 import com.shifa.shared.CodedStatusException
 import com.shifa.shared.ErrorCode
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertSame
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
@@ -27,6 +29,7 @@ import org.mockito.Mockito.inOrder
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.mockingDetails
 import org.mockito.Mockito.`when`
+import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.http.HttpStatus
 import org.springframework.web.server.ResponseStatusException
 import java.time.LocalDate
@@ -40,19 +43,23 @@ class DeskPaymentServiceTest {
     private val plan = TreatmentPlan(id = 1L, clinic = clinic, patient = patient, status = TreatmentPlan.Status.ACTIVE)
     private val actor = User(id = 5L, passwordHash = "x")
     private val principal = "principal"
-    private val payment = TreatmentPlanPayment(id = 100L, plan = plan, amountMinor = 1, method = TreatmentPlanPayment.PaymentMethod.CASH)
+    private val payment = TreatmentPlanPayment(
+        id = 100L, plan = plan, amountMinor = 1, method = TreatmentPlanPayment.PaymentMethod.CASH, paymentNumber = 42L,
+    )
 
     // What the finance service answers; the tests set these.
     private var remainingMinor = 100_000L
     private var planCurrency: String? = "UZS"
+    private var recordFailure: RuntimeException? = null
 
     private val plans = mock(TreatmentPlanRepository::class.java)
     private val linesRepo = mock(TreatmentPlanLineRepository::class.java)
+    private val paymentsRepo = mock(TreatmentPlanPaymentRepository::class.java)
     private val financialRecords = mock(FinancialRecordRepository::class.java)
     private val installmentItems = mock(InstallmentItemRepository::class.java)
     private val financeService = mock(TreatmentPlanFinanceService::class.java) { inv ->
         when (inv.method.name) {
-            "recordPaymentAndSync" -> payment
+            "recordPaymentAndSync" -> recordFailure?.let { throw it } ?: payment
             "planLiveTotals" -> TreatmentPlanFinanceService.PlanLiveTotals(0, 0, remainingMinor, "UZS")
             "planCurrency" -> planCurrency
             else -> RETURNS_DEFAULTS.answer(inv)
@@ -70,8 +77,13 @@ class DeskPaymentServiceTest {
     private val financeAccess = mock(ClinicFinanceAccessService::class.java)
     private val users = mock(Users::class.java)
     private val service = DeskPaymentService(
-        plans, linesRepo, financialRecords, installmentItems, financeService, installmentService, auditService,
+        plans, linesRepo, paymentsRepo, financialRecords, installmentItems, financeService, installmentService, auditService,
         clinicAccess, financeAccess, users,
+    )
+
+    private val visit = com.shifa.appointments.domain.Appointment(
+        id = 8L, doctor = com.shifa.doctors.domain.DoctorProfile(user = actor, firstName = "D", lastName = "D"), patient = patient,
+        startAt = java.time.Instant.EPOCH, endAt = java.time.Instant.EPOCH.plusSeconds(60), location = "Clinic",
     )
 
     private val item = InstallmentItem(
@@ -310,7 +322,7 @@ class DeskPaymentServiceTest {
             verify(installmentItems).findTreatmentPlanIdByItemId(11L)
             verify(plans).findByIdForUpdate(1L)
             verify(installmentItems).findByIdForUpdate(11L)
-            verify(financeService).recordPaymentAndSync(1L, 50_000L, "UZS", TreatmentPlanPayment.PaymentMethod.CASH, "memo", actor)
+            verify(financeService).recordPaymentAndSync(1L, 50_000L, "UZS", TreatmentPlanPayment.PaymentMethod.CASH, "memo", actor, installmentItemId = 11L)
             verify(installmentService).markInstallmentPaid(11L, payment)
         }
         assertEquals(0, calls(installmentItems, "findById"))
@@ -346,5 +358,57 @@ class DeskPaymentServiceTest {
         }
         assertEquals(400, e.statusCode.value())
         assertNothingWritten()
+    }
+
+    @Test
+    fun `an instalment that already has a payment is refused whatever its status says`() {
+        `when`(paymentsRepo.existsByInstallmentItemId(11L)).thenReturn(true)
+        val e = assertThrows<ResponseStatusException> {
+            service.recordInstallment(principal, 3L, 11L, TreatmentPlanPayment.PaymentMethod.CASH, null)
+        }
+        assertEquals(400, e.statusCode.value())
+        assertEquals("Already paid", e.reason)
+        assertNothingWritten()
+        assertEquals(0, calls(installmentService, "markInstallmentPaid"))
+    }
+
+    @Test
+    fun `a unique violation on the instalment index reads already paid`() {
+        recordFailure = DataIntegrityViolationException("duplicate key value violates unique constraint \"ux_tpp_installment_item\"")
+        val e = assertThrows<ResponseStatusException> {
+            service.recordInstallment(principal, 3L, 11L, TreatmentPlanPayment.PaymentMethod.CASH, null)
+        }
+        assertEquals(400, e.statusCode.value())
+        assertEquals("Already paid", e.reason)
+        assertEquals(0, calls(installmentService, "markInstallmentPaid"))
+        assertEquals(0, calls(auditService, "record"))
+
+        val other = DataIntegrityViolationException("violates foreign key constraint")
+        recordFailure = other
+        assertSame(other, assertThrows<DataIntegrityViolationException> {
+            service.recordInstallment(principal, 3L, 11L, TreatmentPlanPayment.PaymentMethod.CASH, null)
+        })
+    }
+
+    @Test
+    fun `a settlement is checked with the confirm rule and audited with its details`() {
+        val settlement = TreatmentPlanFinanceService.SettlementDetails(
+            reference = "R-7", serviceId = 4L, serviceTitle = "Consultation", expectedAmountMinor = 90_000,
+        )
+        service.record(
+            DeskPaymentCommand(
+                principal, DeskPaymentAccess.CONFIRM_ROUTE, 1L, 100_000, "UZS", TreatmentPlanPayment.PaymentMethod.CASH, null,
+                linkedAppointment = visit, settlement = settlement,
+            ),
+        )
+        assertEquals(1, calls(financeAccess, "assertCanConfirmPayments"))
+        assertEquals(0, calls(financeAccess, "assertCanManagePatientFinance"))
+        assertEquals(0, calls(clinicAccess, "assertPatientVisible"))
+        assertSame(settlement, mockingDetails(financeService).invocations.single { it.method.name == "recordPaymentAndSync" }.arguments[9])
+        val details = auditDetails()
+        assertEquals(90_000L, details["expectedAmountMinor"])
+        assertEquals(true, details["referenceGiven"])
+        assertEquals(42L, details["paymentNumber"])
+        assertEquals(8L, details["appointmentId"])
     }
 }

@@ -27,6 +27,18 @@ class TreatmentPlanFinanceService(
 
     private val log = LoggerFactory.getLogger(javaClass)
 
+    /** What a settlement (a confirmed pay-in-clinic visit) adds to its desk-ledger row. */
+    data class SettlementDetails(
+        val reference: String?,
+        val serviceId: Long?,
+        val serviceTitle: String?,
+        val expectedAmountMinor: Long?,
+    )
+
+    private companion object {
+        const val SERVICE_TITLE_MAX = 160
+    }
+
     data class PlanLiveTotals(
         val estimatedMinor: Long,
         val paidMinor: Long,
@@ -94,13 +106,21 @@ class TreatmentPlanFinanceService(
         financialRecord: FinancialRecord? = null,
         linkedAppointment: Appointment? = null,
         onlinePaymentId: Long? = null,
+        settlement: SettlementDetails? = null,
+        installmentItemId: Long? = null,
     ): TreatmentPlanPayment {
+        // A settlement without its visit would escape the one-per-appointment index.
+        require(settlement == null || linkedAppointment != null) { "A settlement needs its appointment" }
+        // Plan lock first: desk and gateway writes to one plan run one after the other, and two deliveries of one
+        // gateway success cannot both pass the mirror check below. No cap and no currency rule here: a gateway payment
+        // is never refused (the money is already taken).
+        val plan = plans.findByIdForUpdate(planId).orElseThrow {
+            ResponseStatusException(HttpStatus.NOT_FOUND, "Plan not found")
+        }
         if (onlinePaymentId != null) {
             paymentsRepo.findByOnlinePaymentId(onlinePaymentId)?.let { return it }
         }
-        val plan = plans.findById(planId).orElseThrow {
-            ResponseStatusException(HttpStatus.NOT_FOUND, "Plan not found")
-        }
+        // The payment number is the database's (V139 trigger); the entity reads it back on insert.
         val payment = paymentsRepo.save(
             TreatmentPlanPayment(
                 plan = plan,
@@ -112,6 +132,12 @@ class TreatmentPlanFinanceService(
                 recordedByUser = recordedByUser,
                 linkedAppointment = linkedAppointment,
                 onlinePaymentId = onlinePaymentId,
+                kind = settlement?.let { TreatmentPlanPayment.KIND_APPOINTMENT_SETTLEMENT },
+                reference = settlement?.reference,
+                serviceId = settlement?.serviceId,
+                serviceTitle = settlement?.serviceTitle?.take(SERVICE_TITLE_MAX), // catalogue titles may be longer
+                expectedAmountMinor = settlement?.expectedAmountMinor,
+                installmentItemId = installmentItemId,
             )
         )
         recalculatePlanTotals(planId)

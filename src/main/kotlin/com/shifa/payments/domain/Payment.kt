@@ -76,5 +76,9 @@ class Payment(
     val createdAt: Instant = Instant.now(),
 
     @Column(name = "updated_at", nullable = false)
-    var updatedAt: Instant = Instant.now()
+    var updatedAt: Instant = Instant.now(),
+
+    /** `PAY-n` number (D5), filled by the column default on insert; null in memory until the row is read again. */
+    @Column(name = "payment_number", insertable = false, updatable = false)
+    val paymentNumber: Long? = null,
 )

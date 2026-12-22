@@ -17,6 +17,27 @@ interface TreatmentPlanPaymentRepository : JpaRepository<TreatmentPlanPayment, L
 
     fun findByOnlinePaymentId(onlinePaymentId: Long): TreatmentPlanPayment?
 
+    fun existsByInstallmentItemId(installmentItemId: Long): Boolean
+
+    fun findByPaymentNumber(paymentNumber: Long): TreatmentPlanPayment?
+
+    @Query("SELECT p FROM TreatmentPlanPayment p WHERE p.linkedAppointment.id = :appointmentId AND p.kind = 'APPOINTMENT_SETTLEMENT'")
+    fun findSettlementByAppointmentId(appointmentId: Long): TreatmentPlanPayment?
+
+    @Query(
+        "SELECT p FROM TreatmentPlanPayment p JOIN FETCH p.plan WHERE p.linkedAppointment.id IN :appointmentIds AND p.kind = 'APPOINTMENT_SETTLEMENT'",
+    )
+    fun findSettlementsByAppointmentIds(appointmentIds: Collection<Long>): List<TreatmentPlanPayment>
+
+    @Query(
+        """
+        SELECT p FROM TreatmentPlanPayment p JOIN FETCH p.plan tp JOIN FETCH p.linkedAppointment a
+        WHERE tp.clinic.id = :clinicId AND p.kind = 'APPOINTMENT_SETTLEMENT' AND p.recordedAt >= :since
+        ORDER BY p.recordedAt DESC
+        """,
+    )
+    fun findSettlementsByClinicSince(clinicId: Long, since: OffsetDateTime): List<TreatmentPlanPayment>
+
     @Query(
         """
         SELECT tpp FROM TreatmentPlanPayment tpp

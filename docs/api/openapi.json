@@ -6805,6 +6805,12 @@
               "null"
             ]
           },
+          "canAccessFinances": {
+            "type": "boolean"
+          },
+          "canConfirmPayments": {
+            "type": "boolean"
+          },
           "canManageFinanceSettings": {
             "type": "boolean"
           },
@@ -6848,6 +6854,8 @@
           }
         },
         "required": [
+          "canAccessFinances",
+          "canConfirmPayments",
           "canManageFinanceSettings",
           "clinicId",
           "currency",
@@ -9062,6 +9070,12 @@
             "format": "int64",
             "type": "integer"
           },
+          "kind": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "linkedAppointmentId": {
             "format": "int64",
             "type": [
@@ -9091,6 +9105,19 @@
               "null"
             ]
           },
+          "paymentNumber": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "paymentRef": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "recordedAt": {
             "format": "date-time",
             "type": "string"
@@ -9105,6 +9132,12 @@
             "format": "int64",
             "type": [
               "integer",
+              "null"
+            ]
+          },
+          "reference": {
+            "type": [
+              "string",
               "null"
             ]
           },

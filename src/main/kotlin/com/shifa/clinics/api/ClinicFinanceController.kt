@@ -1221,6 +1221,10 @@ class ClinicFinanceController(
         recordedAt = p.recordedAt,
         recordedByUserId = recorderOf(p)?.id,
         recordedByName = recorderOf(p)?.let { actorName(it, names) },
+        paymentNumber = p.paymentNumber,
+        paymentRef = com.shifa.clinics.application.AppointmentPaymentRules.paymentRef(p.paymentNumber),
+        kind = p.kind,
+        reference = p.reference,
     )
 
     /** One name lookup per user while a list is mapped; a null name is cached too. */

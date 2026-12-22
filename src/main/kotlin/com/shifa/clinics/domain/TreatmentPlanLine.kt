@@ -53,8 +53,16 @@ class TreatmentPlanLine(
     var specialtyMetadata: String? = null,
 
     @Column(columnDefinition = "TEXT")
-    var notes: String? = null
+    var notes: String? = null,
+
+    /** [ORIGIN_APPOINTMENT_SETTLEMENT] for the line written with a settlement; null for every other line. */
+    @Column(length = 32, updatable = false)
+    val origin: String? = null,
 ) {
+    companion object {
+        const val ORIGIN_APPOINTMENT_SETTLEMENT = "APPOINTMENT_SETTLEMENT"
+    }
+
     enum class LineStatus {
         PLANNED,
         SCHEDULED,

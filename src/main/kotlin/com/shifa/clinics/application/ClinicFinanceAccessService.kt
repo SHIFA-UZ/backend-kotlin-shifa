@@ -2,6 +2,8 @@ package com.shifa.clinics.application
 
 import com.shifa.clinics.domain.ClinicMembership.MembershipRole
 import com.shifa.clinics.infrastructure.ClinicMembershipRepository
+import com.shifa.shared.CodedStatusException
+import com.shifa.shared.ErrorCode
 import com.shifa.shared.security.ClinicStaffPrincipal
 import com.shifa.shared.security.DoctorPrincipal
 import org.springframework.http.HttpStatus
@@ -71,6 +73,30 @@ class ClinicFinanceAccessService(
             FinanceAccessLevel.NONE -> throw ResponseStatusException(HttpStatus.FORBIDDEN)
         }
     }
+
+    /** The Finances section and its lists: clinic OWNER and CLINIC_ADMIN only (D3). */
+    @Transactional(readOnly = true)
+    fun assertFinanceAdmin(principal: Any, clinicId: Long) {
+        if (resolveFinanceAccessLevel(principal, clinicId) != FinanceAccessLevel.FULL) {
+            forbidden("Finances is for clinic admins", "FINANCE_ADMIN_REQUIRED")
+        }
+    }
+
+    /** Confirm a pay-in-clinic payment, mark it not collected, add a receipt: OWNER, CLINIC_ADMIN, RECEPTIONIST (D3). */
+    @Transactional(readOnly = true)
+    fun assertCanConfirmPayments(principal: Any, clinicId: Long) {
+        if (!mayConfirmPayments(principal, clinicId)) {
+            forbidden("Your clinic role cannot confirm payments", "PAYMENT_CONFIRM_ROLE_REQUIRED")
+        }
+    }
+
+    /** [assertCanConfirmPayments] without throwing; false for a non-member. */
+    @Transactional(readOnly = true)
+    fun mayConfirmPayments(principal: Any, clinicId: Long): Boolean =
+        resolveFinanceAccessLevel(principal, clinicId) in setOf(FinanceAccessLevel.FULL, FinanceAccessLevel.RECORD_PAYMENTS)
+
+    private fun forbidden(message: String, reason: String): Nothing =
+        throw CodedStatusException(HttpStatus.FORBIDDEN, message, ErrorCode.FORBIDDEN, extra = mapOf("reason" to reason))
 
     @Transactional(readOnly = true)
     fun assertCanVoidRecords(principal: Any, clinicId: Long) {
