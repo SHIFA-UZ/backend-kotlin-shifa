@@ -8,6 +8,9 @@ import org.springframework.stereotype.Service
 import java.time.Instant
 import org.springframework.transaction.annotation.Transactional
 
+/** The line written with a confirmed pay-in-clinic visit (BE-W4); old routines must not edit, move or re-bill it. */
+internal fun TreatmentPlanLine.isSettlement() = origin == TreatmentPlanLine.ORIGIN_APPOINTMENT_SETTLEMENT
+
 @Service
 class ClinicFinanceLedgerService(
     private val linesRepo: TreatmentPlanLineRepository,
@@ -17,10 +20,11 @@ class ClinicFinanceLedgerService(
     internal fun lineTotal(line: TreatmentPlanLine): Long =
         (line.unitPriceMinor * line.quantity - line.discountMinor).coerceAtLeast(0)
 
-    /** Sum of all line totals on a plan — used as the denominator for payment allocation. */
+    /** Sum of the plan's line totals without settlement lines — the denominator of the pooled payment split. */
     @Transactional(readOnly = true)
     fun planTotalMinor(planId: Long): Long =
         linesRepo.findByPlan_IdOrderBySortOrderAscIdAsc(planId)
+            .filter { !it.isSettlement() }
             .sumOf { lineTotal(it) }
             .coerceAtLeast(0L)
 
@@ -114,18 +118,16 @@ class ClinicFinanceLedgerService(
         paymentsByPlanId: Map<Long, List<TreatmentPlanPayment>> = emptyMap(),
     ): VisitLedgerFinance {
         require(lines.isNotEmpty()) { "lines must not be empty" }
-        val plan = lines.first().plan
-        val planCap = planTotalMinor(plan.id).coerceAtLeast(1L)
-        val visitTotal = lines.sumOf { lineTotal(it) }
-        val payments =
-            paymentsByPlanId[plan.id]
-                ?: paymentsRepo.findByPlan_IdOrderByRecordedAtAsc(plan.id)
-        val visitCollected = appointmentCollectedMinor(appointmentId, visitTotal, planCap, payments)
-        val status = planSimplePaymentStatus(visitTotal, visitCollected)
+        val visit = splitVisit(
+            appointmentId,
+            lines,
+            planTotal = { planTotalMinor(it) },
+            paymentsOf = { paymentsByPlanId[it] ?: paymentsRepo.findByPlan_IdOrderByRecordedAtAsc(it) },
+        )
         return VisitLedgerFinance(
-            visitTotalMinor = visitTotal,
-            visitCollectedMinor = visitCollected,
-            paymentStatus = status,
+            visitTotalMinor = visit.grossMinor,
+            visitCollectedMinor = visit.collectedMinor,
+            paymentStatus = planSimplePaymentStatus(visit.grossMinor, visit.collectedMinor),
         )
     }
 
@@ -159,16 +161,48 @@ class ClinicFinanceLedgerService(
         planTotalCache: MutableMap<Long, Long>,
         paymentsByPlanId: Map<Long, List<TreatmentPlanPayment>>,
     ): VisitFinanceTotal {
-        val plan = apptLines.first().plan
-        val planCap = planTotalCache.getOrPut(plan.id) { planTotalMinor(plan.id) }.coerceAtLeast(1L)
-        val visitTotal = apptLines.sumOf { lineTotal(it) }
-        val payments = paymentsByPlanId[plan.id].orEmpty()
-        val visitCollected = appointmentCollectedMinor(appointmentId, visitTotal, planCap, payments)
+        return splitVisit(
+            appointmentId,
+            apptLines,
+            planTotal = { planId -> planTotalCache.getOrPut(planId) { planTotalMinor(planId) } },
+            paymentsOf = { paymentsByPlanId[it].orEmpty() },
+        )
+    }
+
+    /**
+     * One visit's figures. Ordinary lines follow the old rule (the plan of the first ordinary line, its payments
+     * without settlements, pooled split). Settlement lines count the settlement payments of this visit from the
+     * settlement line's own plan, capped at their total, so a settlement never moves another visit's share.
+     */
+    private fun splitVisit(
+        appointmentId: Long,
+        lines: List<TreatmentPlanLine>,
+        planTotal: (Long) -> Long,
+        paymentsOf: (Long) -> List<TreatmentPlanPayment>,
+    ): VisitFinanceTotal {
+        // ponytail: a visit's figures cover the currency of its first line; per-currency figures when a clinic really prices in two
+        val currency = lines.first().currency
+        val kept = lines.filter { it.currency.equals(currency, ignoreCase = true) }
+        val (settled, ordinary) = kept.partition { it.isSettlement() }
+        val ordinaryGross = ordinary.sumOf { lineTotal(it) }
+        val ordinaryCollected = ordinary.firstOrNull()?.let { first ->
+            val planId = first.plan.id
+            val payments = paymentsOf(planId).filter { it.kind != TreatmentPlanPayment.KIND_APPOINTMENT_SETTLEMENT }
+            appointmentCollectedMinor(appointmentId, ordinaryGross, planTotal(planId).coerceAtLeast(1L), payments)
+        } ?: 0L
+        val settledGross = settled.sumOf { lineTotal(it) }
+        val settledCollected = settled.map { it.plan.id }.distinct()
+            .flatMap(paymentsOf)
+            .filter { it.kind == TreatmentPlanPayment.KIND_APPOINTMENT_SETTLEMENT && it.linkedAppointment?.id == appointmentId }
+            .sumOf { it.amountMinor }
+            .coerceAtMost(settledGross)
         return VisitFinanceTotal(
             appointmentId = appointmentId,
-            grossMinor = visitTotal,
-            collectedMinor = visitCollected,
-            lines = apptLines,
+            grossMinor = ordinaryGross + settledGross,
+            collectedMinor = ordinaryCollected + settledCollected,
+            lines = kept,
+            settledGrossMinor = settledGross,
+            settledCollectedMinor = settledCollected,
         )
     }
 
@@ -209,7 +243,8 @@ class ClinicFinanceLedgerService(
         if (filtered.isEmpty()) return emptyList()
 
         val byAppointment = filtered.groupBy { it.linkedAppointment!!.id }
-        val planIds = byAppointment.values.map { it.first().plan.id }.toSet()
+        // Every line's plan: a visit's settlement payments sit in the settlement line's plan.
+        val planIds = filtered.map { it.plan.id }.toSet()
         val paymentsByPlanId = loadPaymentsByPlanIds(planIds)
         val planTotalCache = mutableMapOf<Long, Long>()
         return byAppointment.map { (apptId, apptLines) ->
@@ -241,13 +276,16 @@ class ClinicFinanceLedgerService(
             val appt = visit.lines.first().linkedAppointment!!
             val patientId = appt.patient.id
             if (patientFilter != null && patientId != null && patientId !in patientFilter) continue
-            val visitTotal = visit.grossMinor
-            val visitCollected = visit.collectedMinor
             for (line in visit.lines) {
                 val doctorId = earningDoctorId(line) ?: continue
                 val lineAmount = lineTotal(line)
-                val lineCollected =
-                    if (visitTotal > 0L) (visitCollected * lineAmount) / visitTotal else 0L
+                // A settlement payment belongs to its own line (one per visit); the rest spreads over ordinary lines.
+                val ordinaryGross = visit.grossMinor - visit.settledGrossMinor
+                val lineCollected = when {
+                    line.isSettlement() -> visit.settledCollectedMinor
+                    ordinaryGross > 0L -> ((visit.collectedMinor - visit.settledCollectedMinor) * lineAmount) / ordinaryGross
+                    else -> 0L
+                }
                 val agg = byDoctor.getOrPut(doctorId) { MutableAgg(0L, 0L, mutableSetOf()) }
                 agg.grossMinor += lineAmount
                 agg.collectedMinor += lineCollected.coerceAtMost(lineAmount)
@@ -287,6 +325,8 @@ class ClinicFinanceLedgerService(
         val grossMinor: Long,
         val collectedMinor: Long,
         val lines: List<TreatmentPlanLine>,
+        val settledGrossMinor: Long = 0L,
+        val settledCollectedMinor: Long = 0L,
     )
 
     data class VisitLedgerFinance(

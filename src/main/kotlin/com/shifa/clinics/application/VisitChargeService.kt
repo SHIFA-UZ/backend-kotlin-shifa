@@ -187,7 +187,7 @@ class VisitChargeService(
         // to this appointment, assume we've already converted the dental data
         // (possibly by an earlier completion retry) and skip.
         val existing = linesRepo.findByPlan_IdOrderBySortOrderAscIdAsc(visitPlan.id)
-        if (existing.any { it.linkedAppointment?.id == appointmentId }) {
+        if (existing.any { !it.isSettlement() && it.linkedAppointment?.id == appointmentId }) {
             return visitPlan
         }
 

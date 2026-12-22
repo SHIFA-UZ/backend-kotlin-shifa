@@ -203,8 +203,10 @@ class TreatmentPlanFinanceService(
             ResponseStatusException(HttpStatus.NOT_FOUND, "Plan not found")
         }
         val lines = linesRepo.findByPlan_IdOrderBySortOrderAscIdAsc(planId)
-        val subtotal = lines.sumOf { (it.unitPriceMinor * it.quantity).coerceAtLeast(0) }
-        val discount = lines.sumOf { it.discountMinor.coerceAtLeast(0) }
+        // A settled visit service is paid already: never invoice it again.
+        val billable = lines.filter { !it.isSettlement() }
+        val subtotal = billable.sumOf { (it.unitPriceMinor * it.quantity).coerceAtLeast(0) }
+        val discount = billable.sumOf { it.discountMinor.coerceAtLeast(0) }
         val total = (subtotal - discount).coerceAtLeast(0)
         val currency = lines.firstOrNull()?.currency ?: "UZS"
 

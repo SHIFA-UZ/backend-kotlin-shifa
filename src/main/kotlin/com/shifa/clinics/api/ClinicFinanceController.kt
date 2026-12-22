@@ -256,9 +256,10 @@ class ClinicFinanceController(
             if (appt.releasesSlot()) continue
             val patientId = appt.patient.id ?: continue
             if (patientFilter != null && patientId !in patientFilter) continue
-            val lines = linesRepo.findByLinkedAppointment_Id(apptId)
+            // This clinic's lines only: a settlement of the visit may sit in another clinic's plan.
+            val lines = linesRepo.findByLinkedAppointment_Id(apptId).filter { it.plan.clinic.id == clinicId }
             if (lines.isEmpty()) continue
-            planIds += lines.first().plan.id
+            planIds += lines.map { it.plan.id }
             prepared += PreparedRow(appt, lines)
         }
         val paymentsByPlanId =

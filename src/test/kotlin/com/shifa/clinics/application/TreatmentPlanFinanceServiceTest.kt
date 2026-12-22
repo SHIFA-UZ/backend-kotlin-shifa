@@ -210,4 +210,24 @@ class TreatmentPlanFinanceServiceTest {
         assertEquals(9L, savedPayment().onlinePaymentId)
         assertEquals(50_000L, savedPayment().amountMinor)
     }
+
+    @Test
+    fun `an invoice generated after a confirm leaves the settled service out`() {
+        val plan = TreatmentPlan(id = 5L, clinic = Clinic(id = 1L, name = "C"), patient = PatientProfile(id = 10L, fullName = "P"))
+        `when`(plans.findById(5L)).thenReturn(Optional.of(plan))
+        val settled = TreatmentPlanLine(
+            plan = plan,
+            title = "Consultation",
+            unitPriceMinor = 100L,
+            status = TreatmentPlanLine.LineStatus.COMPLETED,
+            origin = TreatmentPlanLine.ORIGIN_APPOINTMENT_SETTLEMENT,
+        )
+        val charge = TreatmentPlanLine(plan = plan, title = "X-ray", unitPriceMinor = 50L)
+        `when`(linesRepo.findByPlan_IdOrderBySortOrderAscIdAsc(5L)).thenReturn(listOf(settled, charge))
+
+        val record = service.generateFinancialRecord(5L, com.shifa.clinics.domain.FinancialRecord.RecordType.INVOICE, null)
+
+        assertEquals(50L, record.totalMinor)
+        assertEquals(50L, record.remainingMinor)
+    }
 }

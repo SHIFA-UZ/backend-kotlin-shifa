@@ -110,6 +110,21 @@ class TreatmentPlanStatusServiceTest {
         verify(plans, never()).save(any())
     }
 
+    @Test
+    fun `a visit plan is never completed automatically`() {
+        plan.planKind = TreatmentPlan.PlanKind.VISIT
+        `when`(plans.findById(42L)).thenReturn(Optional.of(plan))
+        `when`(linesRepo.findByPlan_IdOrderBySortOrderAscIdAsc(42L)).thenReturn(
+            listOf(line(1L, TreatmentPlanLine.LineStatus.COMPLETED)),
+        )
+
+        service.maybeAutoCompletePlan(42L)
+
+        assertEquals(TreatmentPlan.Status.ACTIVE, plan.status)
+        verify(plans, never()).save(any())
+        verify(notificationService, never()).save(anyNotification())
+    }
+
     private fun anyNotification(): Notification =
         org.mockito.ArgumentMatchers.any(Notification::class.java)
             ?: Notification(title = "", message = "", type = Notification.Type.entries.first())

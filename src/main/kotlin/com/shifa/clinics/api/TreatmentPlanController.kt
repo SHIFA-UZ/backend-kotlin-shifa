@@ -35,6 +35,7 @@ import com.shifa.clinics.application.DeskPaymentCommand
 import com.shifa.clinics.application.DeskPaymentService
 import com.shifa.clinics.application.TreatmentPlanFinanceService
 import com.shifa.clinics.application.TreatmentPlanFulfillmentService
+import com.shifa.clinics.application.isSettlement
 import com.shifa.clinics.domain.InstallmentPlan
 import com.shifa.clinics.domain.TreatmentPlan
 import com.shifa.clinics.domain.TreatmentPlanCatalogItem
@@ -152,8 +153,10 @@ class TreatmentPlanController(
         val visits =
             visitCount
                 ?: linesRepo.countDistinctLinkedAppointmentsByPlanId(plan.id).toInt()
-        val linesTotal = lineRows.count { it.status != TreatmentPlanLine.LineStatus.CANCELLED }
-        val linesCompleted = lineRows.count { it.status == TreatmentPlanLine.LineStatus.COMPLETED }
+        // Settlement lines are not editable plan lines (see toDetail): the counts leave them out, the total keeps them.
+        val editable = lineRows.filter { !it.isSettlement() }
+        val linesTotal = editable.count { it.status != TreatmentPlanLine.LineStatus.CANCELLED }
+        val linesCompleted = editable.count { it.status == TreatmentPlanLine.LineStatus.COMPLETED }
         val patientName = plan.patient.fullName.trim().takeIf { it.isNotEmpty() }
         val doctor = plan.attendingDoctor
         val doctorName = doctor?.let { "${it.firstName} ${it.lastName}".trim() }
@@ -292,7 +295,8 @@ class TreatmentPlanController(
                 scheduleRows = schedule,
             )
         }
-        val lines = linesRepo.findByPlan_IdOrderBySortOrderAscIdAsc(plan.id).map { toLineDetail(it) }
+        // Settlement lines stay out of the editable lines, so a client that sends them back cannot duplicate them.
+        val lines = linesRepo.findByPlan_IdOrderBySortOrderAscIdAsc(plan.id).filter { !it.isSettlement() }.map { toLineDetail(it) }
         return TreatmentPlanDetailDto(
             summary = toSummary(plan),
             lines = lines,
@@ -1086,6 +1090,7 @@ class TreatmentPlanController(
 
     @PostMapping("/{planId}/link-appointments")
     @Transactional
+    @Suppress("LoopWithTooManyJumpStatements") // the settlement skip is a second `continue` in the legacy loop
     fun linkAppointments(
         @AuthenticationPrincipal principal: Any,
         @PathVariable planId: Long,
@@ -1102,6 +1107,7 @@ class TreatmentPlanController(
                 ResponseStatusException(HttpStatus.NOT_FOUND, "Line not found")
             }
             if (line.plan.id != planId) throw ResponseStatusException(HttpStatus.BAD_REQUEST, "Line not on this plan")
+            if (line.isSettlement()) continue // a settlement line keeps its visit
 
             val oldAppt = line.linkedAppointment
             oldAppt?.let { a ->
@@ -1132,7 +1138,13 @@ class TreatmentPlanController(
 
         plan.updatedAt = OffsetDateTime.now()
         plans.save(plan)
-        notifyPatient(plan, Notification.Type.TREATMENT_PLAN_UPDATED, "Treatment plan updated", "Your clinic linked visits to your treatment plan.")
+        notifyPatient(
+            plan,
+            Notification.Type.TREATMENT_PLAN_UPDATED,
+            "Treatment plan updated",
+            "Your clinic linked visits to your treatment plan.",
+            afterCommit = true,
+        )
         return toDetail(plans.findById(planId).orElseThrow())
     }
 
@@ -1150,6 +1162,7 @@ class TreatmentPlanController(
         clinicAccess.assertPatientVisible(principal, plan.patient.id!!)
 
         linesRepo.findByPlan_IdOrderBySortOrderAscIdAsc(planId).forEach { line ->
+            if (line.isSettlement()) return@forEach
             line.linkedAppointment?.let { a ->
                 if (a.linkedTreatmentPlanLine?.id == line.id) {
                     a.linkedTreatmentPlanLine = null
@@ -1165,7 +1178,13 @@ class TreatmentPlanController(
         plan.updatedAt = OffsetDateTime.now()
         plans.save(plan)
         financeService.recalculatePlanTotals(planId)
-        notifyPatient(plan, Notification.Type.TREATMENT_PLAN_UPDATED, "Treatment plan updated", "Your clinic updated your treatment plan. Please review payment details in the app.")
+        notifyPatient(
+            plan,
+            Notification.Type.TREATMENT_PLAN_UPDATED,
+            "Treatment plan updated",
+            "Your clinic updated your treatment plan. Please review payment details in the app.",
+            afterCommit = true,
+        )
         return toSummary(plans.findById(planId).orElseThrow())
     }
 
@@ -1433,6 +1452,7 @@ class TreatmentPlanController(
                 if (line.plan.id != planId) {
                     throw ResponseStatusException(HttpStatus.BAD_REQUEST, "Line does not belong to this plan")
                 }
+                if (line.isSettlement()) return@let
                 line.linkedAppointment = savedAppt
                 linesRepo.save(line)
                 savedAppt.linkedTreatmentPlanLine = line
