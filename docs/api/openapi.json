@@ -2815,6 +2815,170 @@
         ],
         "type": "object"
       },
+      "ConfirmAppointmentPaymentRequest": {
+        "properties": {
+          "amountMinor": {
+            "format": "int64",
+            "minimum": 1,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "currency": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "method": {
+            "enum": [
+              "CASH",
+              "CARD_EXTERNAL",
+              "TRANSFER",
+              "WAIVED",
+              "OTHER",
+              "CLICK",
+              "STRIPE"
+            ],
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "note": {
+            "maxLength": 500,
+            "minLength": 0,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reference": {
+            "maxLength": 64,
+            "minLength": 0,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "serviceKey": {
+            "maxLength": 80,
+            "minLength": 0,
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "amountMinor",
+          "method"
+        ],
+        "type": "object"
+      },
+      "ConfirmAppointmentPaymentResponse": {
+        "properties": {
+          "amountMinor": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "appointmentId": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "appointmentPaymentStatus": {
+            "type": "string"
+          },
+          "clinicId": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "confirmedByName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "confirmedByUserId": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "expectedAmountMinor": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "method": {
+            "type": "string"
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "paidAt": {
+            "type": "string"
+          },
+          "paymentChannel": {
+            "type": "string"
+          },
+          "paymentId": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "paymentNumber": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "paymentRef": {
+            "type": "string"
+          },
+          "reference": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "serviceId": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "serviceTitle": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "treatmentPlanId": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "amountMinor",
+          "appointmentId",
+          "appointmentPaymentStatus",
+          "clinicId",
+          "confirmedByUserId",
+          "currency",
+          "expectedAmountMinor",
+          "method",
+          "paidAt",
+          "paymentChannel",
+          "paymentId",
+          "paymentNumber",
+          "paymentRef",
+          "treatmentPlanId"
+        ],
+        "type": "object"
+      },
       "ConfirmDeleteAccountRequest": {
         "properties": {
           "challengeId": {
@@ -16989,6 +17153,65 @@
         },
         "tags": [
           "clinic-finance-controller"
+        ]
+      }
+    },
+    "/api/clinics/{clinicId}/finance/appointments/{appointmentId}/confirm-payment": {
+      "post": {
+        "operationId": "confirmAppointmentPayment",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "clinicId",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "appointmentId",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Required, 8-128 of [A-Za-z0-9_-] (a UUID); missing is 400 IDEMPOTENCY_KEY_INVALID. The first 2xx answer for the key is replayed for 24 h (header Idempotent-Replayed: true); another path or body with the same key is 409 IDEMPOTENCY_KEY_REUSED, a key still running is 409 IDEMPOTENCY_IN_PROGRESS, a malformed key is 400 IDEMPOTENCY_KEY_INVALID.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfirmAppointmentPaymentRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConfirmAppointmentPaymentResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "appointment-payment-confirm-controller"
         ]
       }
     },
