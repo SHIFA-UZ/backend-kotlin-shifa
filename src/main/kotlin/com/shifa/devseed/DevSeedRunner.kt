@@ -11,6 +11,7 @@ import com.shifa.auth.domain.User
 import com.shifa.auth.domain.UserRole
 import com.shifa.clinics.domain.Clinic
 import com.shifa.clinics.domain.ClinicMembership
+import com.shifa.doctors.application.DoctorServicePricing
 import com.shifa.doctors.domain.DoctorLocation
 import com.shifa.doctors.domain.DoctorProfile
 import com.shifa.doctors.domain.DoctorService
@@ -207,6 +208,7 @@ class DevSeedRunner(
             seedNotification(type, title, doctor = doctor1, appointmentId = seededAppointments[0].id, taskId = bloodPressure.id)
             seedNotification(type, title, patient = patient1, appointmentId = seededAppointments[0].id, taskId = bloodPressure.id)
         }
+        ensureFinanceSeed()
         log.warn("Dev seed done: 3 doctors, 1 staff, 5 patients, ${statusPlan.size + 2} appointments, 2 documents, 2 tasks, ${Notification.Type.entries.size * 2} notifications")
     }
 
@@ -240,6 +242,7 @@ class DevSeedRunner(
 
     /** Environments seeded before validity periods were part of the seed: give each seed doctor one, once. */
     private fun ensureValidityPeriods() {
+        ensureFinanceSeed() // here and not in run: run is at detekt's LongMethod limit
         listOf(1, 2, 3)
             .mapNotNull { n -> users.findByEmail(doctorEmail(n)).orElse(null) }
             .mapNotNull { user -> doctors.findByUserId(user.id).orElse(null) }
@@ -250,8 +253,72 @@ class DevSeedRunner(
             }
     }
 
+    /**
+     * Finance Approvals data, once per database (also one seeded earlier): a receptionist, a clinic admin and eight visits
+     * of doctor 1's clinic around today. The "today" buckets are true on the day of seeding only.
+     */
+    private fun ensureFinanceSeed() {
+        if (users.findByEmail(RECEPTIONIST_EMAIL).isPresent) return
+        val clinic = seedDoctor(1)?.practiceClinic
+        if (clinic == null) {
+            log.info("Dev seed: no seed doctor 1 with a clinic, finance seed skipped")
+            return
+        }
+        val hash = requireNotNull(passwordEncoder.encode(PASSWORD)) { "password encoder returned null" }
+        seedStaff(RECEPTIONIST_EMAIL, "+998900000301", "Zarina" to "Yusupova", ClinicMembership.MembershipRole.RECEPTIONIST, clinic, hash)
+        seedStaff("seed.clinicadmin@shifa.dev", "+998900000302", "Rustam" to "Nazarov", ClinicMembership.MembershipRole.CLINIC_ADMIN, clinic, hash)
+
+        val zone = ZoneId.of("Asia/Tashkent")
+        val today = LocalDate.now(zone)
+        val patientRows = (1..3).map { n -> users.findByEmail(patientEmail(n)).flatMap { patients.findByUserId(it.id) }.orElse(null) }
+        fun visit(doctorN: Int, patientN: Int, dayOffset: Long, time: LocalTime, status: Appointment.Status, free: Boolean = false) {
+            val patient = patientRows[patientN - 1] ?: return
+            val doctor = seedDoctor(doctorN) ?: return
+            val location = locations.findByDoctorIdOrderByIsPrimaryDescIdAsc(doctor.id).firstOrNull() ?: return
+            val own = services.findByDoctorIdOrderByCreatedAtAsc(doctor.id)
+            val service = if (free) own.firstOrNull { it.isFreeConsultation } ?: return else followUpVisit(doctor, location, own, doctorN)
+            val price = if (free) null else DoctorServicePricing.pickPaymentPrice(prices.findByService_IdOrderByCurrencyAsc(service.id), location.id) ?: return
+            val start = today.plusDays(dayOffset).atTime(time).atZone(zone).toInstant()
+            appointments.save(
+                Appointment(
+                    doctor = doctor, patient = patient, bookedByUser = patient.user, startAt = start, endAt = start.plus(30, ChronoUnit.MINUTES),
+                    location = location.label, locationRef = location, reason = "Seed: pay in clinic", status = status,
+                    serviceId = service.id, serviceTitle = service.title, paymentType = ServicePaymentType.PAY_LATER,
+                    paymentAmountMinor = price?.amountMinor, paymentCurrency = price?.currency,
+                    paymentStatus = if (free) Appointment.PaymentStatus.NOT_REQUIRED else Appointment.PaymentStatus.PAY_IN_CLINIC,
+                ),
+            )
+        }
+        visit(1, 1, -2, LocalTime.of(15, 0), Appointment.Status.COMPLETED) // overdue
+        visit(1, 2, -1, LocalTime.of(15, 0), Appointment.Status.CONFIRMED) // overdue
+        visit(1, 3, 0, LocalTime.of(0, 30), Appointment.Status.COMPLETED) // today, visit ended
+        visit(1, 1, 0, LocalTime.of(23, 0), Appointment.Status.CONFIRMED) // today
+        visit(1, 2, 1, LocalTime.of(15, 0), Appointment.Status.CONFIRMED) // tomorrow, cannot be confirmed yet
+        visit(2, 2, 3, LocalTime.of(15, 0), Appointment.Status.CONFIRMED) // later, other doctor
+        visit(1, 3, -1, LocalTime.of(16, 0), Appointment.Status.CANCELLED) // not listed
+        visit(1, 1, -1, LocalTime.of(16, 30), Appointment.Status.COMPLETED, free = true) // not listed: free
+        log.warn("Dev seed: added the finance seed (receptionist, clinic admin, pay-in-clinic visits)")
+    }
+
+    private fun seedDoctor(n: Int): DoctorProfile? = users.findByEmail(doctorEmail(n)).flatMap { doctors.findByUserId(it.id) }.orElse(null)
+
+    private fun seedStaff(email: String, phone: String, name: Pair<String, String>, role: ClinicMembership.MembershipRole, clinic: Clinic, hash: String) {
+        val (first, last) = name
+        val user = users.save(User(email = email, phone = phone, passwordHash = hash, role = Role.CLINIC_STAFF, staffFirstName = first, staffLastName = last))
+        userRoles.save(UserRole(user = user, role = Role.CLINIC_STAFF))
+        memberships.save(ClinicMembership(clinic = clinic, user = user, membershipRole = role))
+    }
+
+    /** The doctor's "Follow-up visit" (seeded with every doctor); created with one price row if a database lacks it. */
+    private fun followUpVisit(doctor: DoctorProfile, location: DoctorLocation, own: List<DoctorService>, n: Int): DoctorService =
+        own.firstOrNull { it.title == "Follow-up visit" }
+            ?: services.save(DoctorService(doctor = doctor, title = "Follow-up visit", paymentType = ServicePaymentType.PAY_LATER)).also {
+                prices.save(DoctorServicePrice(service = it, location = location, amountMinor = SOM * 100_000L * n, currency = "UZS"))
+            }
+
     companion object {
         const val PASSWORD = "Dev12345!"
+        private const val RECEPTIONIST_EMAIL = "seed.receptionist@shifa.dev"
 
         /** Amounts are minor units (tiyin): a price of 150 000 so'm is 15 000 000, which also clears Stripe's 50-cent minimum. */
         const val SOM = 100L
