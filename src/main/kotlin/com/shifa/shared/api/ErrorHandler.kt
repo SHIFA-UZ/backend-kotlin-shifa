@@ -130,6 +130,14 @@ class ErrorHandler(
         ResponseEntity.status(HttpStatus.BAD_REQUEST)
             .body(body(400, "Missing required part '${e.requestPartName}'", ErrorCode.VALIDATION))
 
+    /** An upload above the multipart limit, on any upload route: 413, not 500. The file's name stays out of body and log. */
+    @ExceptionHandler(org.springframework.web.multipart.MaxUploadSizeExceededException::class)
+    fun handleUploadTooLarge(e: org.springframework.web.multipart.MaxUploadSizeExceededException): ResponseEntity<Map<String, Any>> {
+        log.debug("Upload above the limit of {} bytes", e.maxUploadSize)
+        return ResponseEntity.status(HttpStatus.PAYLOAD_TOO_LARGE)
+            .body(body(413, "Upload is too large", ErrorCode.BAD_REQUEST))
+    }
+
     /** Missing static file (photo, document, attachment) or unknown path: 404, not 500. */
     @ExceptionHandler(NoResourceFoundException::class)
     fun handleNoResourceFound(e: NoResourceFoundException): ResponseEntity<Map<String, Any>> =

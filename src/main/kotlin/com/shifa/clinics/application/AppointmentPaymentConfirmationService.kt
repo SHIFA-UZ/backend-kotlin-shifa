@@ -125,10 +125,10 @@ class AppointmentPaymentConfirmationService(
 
     private fun assertConfirmable(appointment: Appointment, clinicId: Long) {
         if (appointment.paymentStatus == Appointment.PaymentStatus.PAID) {
-            alreadyConfirmed(paymentsRepo.findSettlementByAppointmentId(appointment.id), clinicId)
+            AppointmentPaymentRules.alreadyConfirmed(paymentsRepo.findSettlementByAppointmentId(appointment.id), clinicId)
         }
         if (!AppointmentPaymentRules.awaitsPayment(appointment)) {
-            notConfirmable(
+            AppointmentPaymentRules.notConfirmable(
                 when {
                     appointment.paymentStatus != Appointment.PaymentStatus.PAY_IN_CLINIC -> "NOT_PAY_IN_CLINIC"
                     appointment.status !in AppointmentPaymentRules.OPEN_VISIT_STATUSES -> "VISIT_NOT_OPEN"
@@ -137,10 +137,10 @@ class AppointmentPaymentConfirmationService(
             )
         }
         // Backstop: with the V141 trigger a settled visit never reads PAY_IN_CLINIC again; one indexed read.
-        paymentsRepo.findSettlementByAppointmentId(appointment.id)?.let { alreadyConfirmed(it, clinicId) }
+        paymentsRepo.findSettlementByAppointmentId(appointment.id)?.let { AppointmentPaymentRules.alreadyConfirmed(it, clinicId) }
         val clinic = clinicOf(appointment)
         if (!AppointmentPaymentRules.visitDayReached(appointment, clinic, clock)) {
-            tooEarly(appointment, clinic)
+            AppointmentPaymentRules.tooEarly(appointment, clinic, clock)
         }
     }
 
@@ -175,29 +175,6 @@ class AppointmentPaymentConfirmationService(
     }
 
     private fun unknownService(): Nothing = throw IllegalArgumentException("Selected service not found")
-
-    private fun alreadyConfirmed(settlement: TreatmentPlanPayment?, clinicId: Long): Nothing {
-        val extra = mutableMapOf<String, Any>("paymentChannel" to if (settlement != null) "CLINIC" else "APP")
-        // A clinic is told the reference only of a settlement it holds (shared clinic rule).
-        settlement?.takeIf { it.plan.clinic.id == clinicId }
-            ?.let { AppointmentPaymentRules.paymentRef(it.paymentNumber) }
-            ?.let { extra["paymentRef"] = it }
-        throw CodedStatusException(HttpStatus.CONFLICT, "Payment is already confirmed", ErrorCode.PAYMENT_ALREADY_CONFIRMED, extra = extra)
-    }
-
-    private fun notConfirmable(reason: String): Nothing = throw CodedStatusException(
-        HttpStatus.CONFLICT, "This visit cannot take a clinic payment", ErrorCode.PAYMENT_NOT_CONFIRMABLE,
-        extra = mapOf("reason" to reason),
-    )
-
-    private fun tooEarly(appointment: Appointment, clinic: Clinic): Nothing = throw CodedStatusException(
-        HttpStatus.CONFLICT, "Payment can be confirmed from the day of the visit", ErrorCode.PAYMENT_TOO_EARLY,
-        extra = mapOf(
-            "visitDay" to AppointmentPaymentRules.clinicDay(appointment.startAt, clinic).toString(),
-            "today" to AppointmentPaymentRules.today(clinic, clock).toString(),
-            "timeZone" to AppointmentPaymentRules.zoneOf(clinic).id,
-        ),
-    )
 
     private fun currencyMismatch(visitCurrency: String): Nothing = throw CodedStatusException(
         HttpStatus.BAD_REQUEST, "Payment currency does not match the visit currency", ErrorCode.PAYMENT_CURRENCY_MISMATCH,

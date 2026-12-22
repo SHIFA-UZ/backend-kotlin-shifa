@@ -4,7 +4,6 @@ import com.shifa.appointments.application.Appointments
 import com.shifa.appointments.domain.Appointment
 import com.shifa.auth.application.Users
 import com.shifa.clinics.domain.AppointmentPaymentNotCollected
-import com.shifa.clinics.domain.Clinic
 import com.shifa.clinics.infrastructure.AppointmentPaymentNotCollectedRepository
 import com.shifa.clinics.infrastructure.TreatmentPlanPaymentRepository
 import com.shifa.shared.CodedStatusException
@@ -62,7 +61,7 @@ class AppointmentPaymentNotCollectedService(
 
         marks.findByAppointment_Id(appointment.id)?.let { existing ->
             // A repeat by the same clinic answers the first mark; another clinic's mark is never shown (shared clinic rule).
-            if (existing.clinic.id != clinicId) notConfirmable("MARKED_BY_ANOTHER_CLINIC")
+            if (existing.clinic.id != clinicId) AppointmentPaymentRules.notConfirmable("MARKED_BY_ANOTHER_CLINIC")
             return existing.toMark()
         }
         val currency = appointment.paymentCurrency?.trim()?.uppercase()
@@ -98,10 +97,10 @@ class AppointmentPaymentNotCollectedService(
 
     private fun assertMarkable(appointment: Appointment, clinicId: Long) {
         if (appointment.paymentStatus == Appointment.PaymentStatus.PAID) {
-            alreadyConfirmed(appointment.id, clinicId)
+            AppointmentPaymentRules.alreadyConfirmed(paymentsRepo.findSettlementByAppointmentId(appointment.id), clinicId)
         }
         if (!AppointmentPaymentRules.awaitsPayment(appointment)) {
-            notConfirmable(
+            AppointmentPaymentRules.notConfirmable(
                 when {
                     appointment.paymentStatus != Appointment.PaymentStatus.PAY_IN_CLINIC -> "NOT_PAY_IN_CLINIC"
                     appointment.status !in AppointmentPaymentRules.OPEN_VISIT_STATUSES -> "VISIT_NOT_OPEN"
@@ -111,38 +110,12 @@ class AppointmentPaymentNotCollectedService(
         }
         val clinic = requireNotNull(appointment.doctor.practiceClinic)
         if (!AppointmentPaymentRules.visitDayReached(appointment, clinic, clock)) {
-            tooEarly(appointment, clinic)
+            AppointmentPaymentRules.tooEarly(appointment, clinic, clock)
         }
     }
 
     /** The body the bean-validation handler gives a blank field. */
     private fun blankReason(): Nothing = throw CodedStatusException(
         HttpStatus.BAD_REQUEST, "Validation failed", ErrorCode.VALIDATION, extra = mapOf("errors" to mapOf("reason" to "must not be blank")),
-    )
-
-    // Same bodies as the confirm route (BE-W6). ponytail: copied, not shared, because confirm is built beside this
-    // package; move the three helpers into one place once both are merged.
-    private fun alreadyConfirmed(appointmentId: Long, clinicId: Long): Nothing {
-        val settlement = paymentsRepo.findSettlementByAppointmentId(appointmentId)
-        val extra = mutableMapOf<String, Any>("paymentChannel" to if (settlement != null) "CLINIC" else "APP")
-        // A clinic is told the reference only of a settlement it holds (shared clinic rule).
-        settlement?.takeIf { it.plan.clinic.id == clinicId }
-            ?.let { AppointmentPaymentRules.paymentRef(it.paymentNumber) }
-            ?.let { extra["paymentRef"] = it }
-        throw CodedStatusException(HttpStatus.CONFLICT, "Payment is already confirmed", ErrorCode.PAYMENT_ALREADY_CONFIRMED, extra = extra)
-    }
-
-    private fun notConfirmable(reason: String): Nothing = throw CodedStatusException(
-        HttpStatus.CONFLICT, "This visit cannot take a clinic payment", ErrorCode.PAYMENT_NOT_CONFIRMABLE,
-        extra = mapOf("reason" to reason),
-    )
-
-    private fun tooEarly(appointment: Appointment, clinic: Clinic): Nothing = throw CodedStatusException(
-        HttpStatus.CONFLICT, "Payment can be confirmed from the day of the visit", ErrorCode.PAYMENT_TOO_EARLY,
-        extra = mapOf(
-            "visitDay" to AppointmentPaymentRules.clinicDay(appointment.startAt, clinic).toString(),
-            "today" to AppointmentPaymentRules.today(clinic, clock).toString(),
-            "timeZone" to AppointmentPaymentRules.zoneOf(clinic).id,
-        ),
     )
 }

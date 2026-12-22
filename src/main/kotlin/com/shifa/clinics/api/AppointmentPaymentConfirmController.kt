@@ -10,6 +10,7 @@ import com.shifa.shared.ErrorCode
 import com.shifa.shared.api.IdempotencyFilter
 import io.swagger.v3.oas.annotations.Parameter
 import io.swagger.v3.oas.annotations.enums.ParameterIn
+import io.swagger.v3.oas.annotations.media.Schema
 import jakarta.servlet.http.HttpServletRequest
 import jakarta.validation.Valid
 import org.springframework.http.HttpStatus
@@ -31,6 +32,7 @@ class AppointmentPaymentConfirmController(private val confirmation: AppointmentP
         name = "Idempotency-Key",
         `in` = ParameterIn.HEADER,
         required = true,
+        schema = Schema(type = "string"),
         description = "Required, 8-128 of [A-Za-z0-9_-] (a UUID); missing is 400 IDEMPOTENCY_KEY_INVALID. The first 2xx " +
             "answer for the key is replayed for 24 h (header Idempotent-Replayed: true); another path or body with the same " +
             "key is 409 IDEMPOTENCY_KEY_REUSED, a key still running is 409 IDEMPOTENCY_IN_PROGRESS, a malformed key is 400 " +

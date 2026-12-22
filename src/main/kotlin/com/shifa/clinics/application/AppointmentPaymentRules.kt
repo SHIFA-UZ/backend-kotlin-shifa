@@ -3,7 +3,11 @@ package com.shifa.clinics.application
 import com.shifa.appointments.domain.Appointment
 import com.shifa.clinics.domain.Clinic
 import com.shifa.clinics.domain.ClinicMembership
+import com.shifa.clinics.domain.TreatmentPlanPayment
 import com.shifa.clinics.domain.TreatmentPlanPayment.PaymentMethod
+import com.shifa.shared.CodedStatusException
+import com.shifa.shared.ErrorCode
+import org.springframework.http.HttpStatus
 import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
@@ -51,4 +55,31 @@ object AppointmentPaymentRules {
 
     /** "PAY-12", "pay-12", "12", "#PAY-12" (spaces around allowed) → 12; anything else → null. */
     fun parsePaymentRef(text: String): Long? = PAYMENT_REF.matchEntire(text.trim())?.groupValues?.get(1)?.toLongOrNull()
+
+    // The 409 bodies of gates G5 to G7, shared by confirm and "not collected".
+
+    /** G5. [settlement] = the visit's settlement row, if any; a clinic is told the reference only of a settlement it holds. */
+    fun alreadyConfirmed(settlement: TreatmentPlanPayment?, clinicId: Long): Nothing {
+        val extra = mutableMapOf<String, Any>("paymentChannel" to if (settlement != null) "CLINIC" else "APP")
+        settlement?.takeIf { it.plan.clinic.id == clinicId }
+            ?.let { paymentRef(it.paymentNumber) }
+            ?.let { extra["paymentRef"] = it }
+        throw CodedStatusException(HttpStatus.CONFLICT, "Payment is already confirmed", ErrorCode.PAYMENT_ALREADY_CONFIRMED, extra = extra)
+    }
+
+    /** G6 (and "marked by another clinic"). */
+    fun notConfirmable(reason: String): Nothing = throw CodedStatusException(
+        HttpStatus.CONFLICT, "This visit cannot take a clinic payment", ErrorCode.PAYMENT_NOT_CONFIRMABLE,
+        extra = mapOf("reason" to reason),
+    )
+
+    /** G7 (D14). */
+    fun tooEarly(appointment: Appointment, clinic: Clinic, clock: Clock): Nothing = throw CodedStatusException(
+        HttpStatus.CONFLICT, "Payment can be confirmed from the day of the visit", ErrorCode.PAYMENT_TOO_EARLY,
+        extra = mapOf(
+            "visitDay" to clinicDay(appointment.startAt, clinic).toString(),
+            "today" to today(clinic, clock).toString(),
+            "timeZone" to zoneOf(clinic).id,
+        ),
+    )
 }

@@ -2,6 +2,8 @@ package com.shifa.shared.api
 
 
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.springframework.core.MethodParameter
 import org.springframework.web.bind.MissingServletRequestParameterException
@@ -68,6 +70,26 @@ class ErrorHandlerExposureTest {
         )
         assertEquals(400, mismatch.statusCode.value())
         assertEquals("Invalid value for parameter 'id'", mismatch.body!!["message"])
+    }
+
+    @org.springframework.web.bind.annotation.RestController
+    class UploadController {
+        @org.springframework.web.bind.annotation.PostMapping("/upload")
+        fun upload(): Nothing = throw org.springframework.web.multipart.MaxUploadSizeExceededException(
+            25L * 1024 * 1024, IllegalStateException("The file scan-of-passport.pdf exceeds its maximum permitted size"),
+        )
+    }
+
+    @Test
+    fun `an upload above the limit is 413 without the file name`() {
+        val mvc = org.springframework.test.web.servlet.setup.MockMvcBuilders.standaloneSetup(UploadController())
+            .setControllerAdvice(handler(false)).build()
+        val response = mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/upload"))
+            .andReturn().response
+        assertEquals(413, response.status)
+        assertTrue(response.contentAsString.contains("\"code\":\"BAD_REQUEST\""), response.contentAsString)
+        assertTrue(response.contentAsString.contains("Upload is too large"), response.contentAsString)
+        assertFalse(response.contentAsString.contains("passport"), response.contentAsString)
     }
 
     @Suppress("UNUSED_PARAMETER")
