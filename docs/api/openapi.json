@@ -2347,6 +2347,80 @@
         ],
         "type": "object"
       },
+      "ClinicFinanceInsightsDto": {
+        "properties": {
+          "app": {
+            "$ref": "#/components/schemas/InsightsChannelDto"
+          },
+          "busiestHour": {
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "busiestWeekday": {
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "byDoctor": {
+            "$ref": "#/components/schemas/InsightsDoctorsDto"
+          },
+          "byService": {
+            "$ref": "#/components/schemas/InsightsServicesDto"
+          },
+          "clinic": {
+            "$ref": "#/components/schemas/InsightsChannelDto"
+          },
+          "collected": {
+            "$ref": "#/components/schemas/InsightsCollectedDto"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "heatmap": {
+            "items": {
+              "$ref": "#/components/schemas/InsightsHeatCellDto"
+            },
+            "type": "array"
+          },
+          "otherCurrencies": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "period": {
+            "$ref": "#/components/schemas/InsightsPeriodDto"
+          },
+          "toApprove": {
+            "$ref": "#/components/schemas/ToApproveSummary"
+          },
+          "trend": {
+            "items": {
+              "$ref": "#/components/schemas/InsightsTrendDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "app",
+          "byDoctor",
+          "byService",
+          "clinic",
+          "collected",
+          "currency",
+          "heatmap",
+          "otherCurrencies",
+          "period",
+          "toApprove",
+          "trend"
+        ],
+        "type": "object"
+      },
       "ClinicFinanceSettingsDto": {
         "properties": {
           "defaultDoctorRevenueSharePercent": {
@@ -6983,6 +7057,310 @@
           "code",
           "isTop",
           "title"
+        ],
+        "type": "object"
+      },
+      "InsightsChannelDto": {
+        "properties": {
+          "collectedMinor": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "grossMinor": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "paymentCount": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "refundCount": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "refundedMinor": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "sharePercent": {
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "collectedMinor",
+          "grossMinor",
+          "paymentCount",
+          "refundCount",
+          "refundedMinor"
+        ],
+        "type": "object"
+      },
+      "InsightsCollectedDto": {
+        "properties": {
+          "collectedMinor": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "deltaPercent": {
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "grossMinor": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "paymentCount": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "previousCollectedMinor": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "refundCount": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "refundedMinor": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "collectedMinor",
+          "grossMinor",
+          "paymentCount",
+          "previousCollectedMinor",
+          "refundCount",
+          "refundedMinor"
+        ],
+        "type": "object"
+      },
+      "InsightsDoctorDto": {
+        "properties": {
+          "collectedMinor": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "doctorId": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "doctorName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "paymentCount": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "sharePercent": {
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "collectedMinor",
+          "paymentCount"
+        ],
+        "type": "object"
+      },
+      "InsightsDoctorsDto": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/InsightsDoctorDto"
+            },
+            "type": "array"
+          },
+          "otherCollectedMinor": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "otherPaymentCount": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "otherCollectedMinor",
+          "otherPaymentCount"
+        ],
+        "type": "object"
+      },
+      "InsightsHeatCellDto": {
+        "properties": {
+          "hour": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "paidVisits": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "weekday": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "hour",
+          "paidVisits",
+          "weekday"
+        ],
+        "type": "object"
+      },
+      "InsightsPeriodDto": {
+        "properties": {
+          "bucket": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "from": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "previousFrom": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "previousTo": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "timeZone": {
+            "type": "string"
+          },
+          "to": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "bucket",
+          "code",
+          "from",
+          "previousFrom",
+          "previousTo",
+          "timeZone",
+          "to"
+        ],
+        "type": "object"
+      },
+      "InsightsServiceDto": {
+        "properties": {
+          "appCollectedMinor": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "clinicCollectedMinor": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "collectedMinor": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "paymentCount": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "serviceTitle": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "appCollectedMinor",
+          "clinicCollectedMinor",
+          "collectedMinor",
+          "paymentCount"
+        ],
+        "type": "object"
+      },
+      "InsightsServicesDto": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/InsightsServiceDto"
+            },
+            "type": "array"
+          },
+          "otherCollectedMinor": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "otherPaymentCount": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "otherCollectedMinor",
+          "otherPaymentCount"
+        ],
+        "type": "object"
+      },
+      "InsightsTrendDto": {
+        "properties": {
+          "appCollectedMinor": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "clinicCollectedMinor": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "collectedMinor": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "from": {
+            "format": "date",
+            "type": "string"
+          },
+          "paymentCount": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "refundedMinor": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "to": {
+            "format": "date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "appCollectedMinor",
+          "clinicCollectedMinor",
+          "collectedMinor",
+          "from",
+          "paymentCount",
+          "refundedMinor",
+          "to"
         ],
         "type": "object"
       },
@@ -12717,6 +13095,25 @@
           "notesRequired",
           "taskName",
           "timesPerDay"
+        ],
+        "type": "object"
+      },
+      "ToApproveSummary": {
+        "properties": {
+          "count": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "totals": {
+            "items": {
+              "$ref": "#/components/schemas/CurrencyTotal"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "count",
+          "totals"
         ],
         "type": "object"
       },
@@ -18995,6 +19392,71 @@
         },
         "tags": [
           "clinic-finance-controller"
+        ]
+      }
+    },
+    "/api/clinics/{clinicId}/finance/insights": {
+      "get": {
+        "operationId": "clinicFinanceInsights",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "clinicId",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "period",
+            "required": false,
+            "schema": {
+              "default": "30d",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "doctorId",
+            "required": false,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "channel",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "currency",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClinicFinanceInsightsDto"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "clinic-finance-insights-controller"
         ]
       }
     },
