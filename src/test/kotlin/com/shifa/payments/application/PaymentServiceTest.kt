@@ -15,6 +15,8 @@ import com.shifa.payments.domain.PaymentKind
 import com.shifa.payments.domain.PaymentStatus
 import com.shifa.payments.infrastructure.ClickGateway
 import com.shifa.payments.infrastructure.DoctorBillingRepository
+import com.shifa.payments.infrastructure.GatewayCheckoutResult
+import com.shifa.payments.infrastructure.GatewayCheckoutStatus
 import com.shifa.payments.infrastructure.ManualPaymentGateway
 import com.shifa.payments.infrastructure.PaymentRepository
 import com.shifa.payments.infrastructure.StripeGateway
@@ -26,11 +28,13 @@ import java.util.Optional
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotNull
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.mockito.ArgumentMatchers.any
 import org.mockito.ArgumentMatchers.anyLong
+import org.mockito.ArgumentMatchers.anyString
 import org.mockito.Mockito.`when`
 import org.mockito.Mockito.clearInvocations
 import org.mockito.Mockito.mock
@@ -50,6 +54,8 @@ class PaymentServiceTest {
     private val clickGateway = mock(ClickGateway::class.java)
     private val manualGateway = mock(ManualPaymentGateway::class.java)
     private val settlement = mock(AppointmentPaymentSettlement::class.java)
+    private val clinicVisits = mock(com.shifa.clinics.application.ClinicVisits::class.java)
+    private val publicUrls = mock(com.shifa.shared.PublicUrls::class.java)
     private val service = PaymentService(
         paymentRepository = payments,
         appointmentRepository = appointments,
@@ -64,12 +70,13 @@ class PaymentServiceTest {
         clickGateway = clickGateway,
         manualPaymentGateway = manualGateway,
         clickProperties = mock(ClickProperties::class.java),
-        paymentProperties = mock(PaymentProperties::class.java),
-        stripeProperties = mock(StripeProperties::class.java),
+        paymentProperties = PaymentProperties(),
+        stripeProperties = StripeProperties().apply { secretKey = "sk_test" },
         doctorServices = mock(com.shifa.doctors.application.DoctorServices::class.java),
         doctorServicePrices = mock(com.shifa.doctors.application.DoctorServicePrices::class.java),
         settlement = settlement,
-        publicUrls = mock(com.shifa.shared.PublicUrls::class.java),
+        publicUrls = publicUrls,
+        clinicVisits = clinicVisits,
     )
 
     private val doctor = DoctorProfile(id = 5, user = User(id = 1, passwordHash = "x"), firstName = "Ada", lastName = "Lovelace")
@@ -230,6 +237,34 @@ class PaymentServiceTest {
         `when`(financeService.planLiveTotals(42L))
             .thenReturn(TreatmentPlanFinanceService.PlanLiveTotals(500_000, 200_000, 300_000, "UZS"))
         assertTrue(service.treatmentPlanAmountStillPayable(planPayment))
+    }
+
+    /** A new USD checkout (Stripe, the only ready provider here) and the row it saves. */
+    private fun newCheckoutSaves(): Payment {
+        val apt = visit().apply { paymentAmountMinor = 5_000; paymentCurrency = "USD" }
+        `when`(publicUrls.absolute(anyString())).thenReturn("https://example.test/return")
+        `when`(stripeGateway.createCheckout(any() ?: dummyRequest)).thenReturn(
+            GatewayCheckoutResult("cs_1", "https://checkout.test/cs_1", GatewayCheckoutStatus.PENDING),
+        )
+        var saved: Payment? = null
+        `when`(payments.save(any(Payment::class.java) ?: payment())).thenAnswer { (it.arguments[0] as Payment).also { p -> saved = p } }
+        checkout(apt)
+        verify(clinicVisits).clinicIdOf(apt)
+        return requireNotNull(saved)
+    }
+
+    private val dummyRequest = com.shifa.payments.infrastructure.GatewayCheckoutRequest("x", 1, "USD", PaymentKind.CONSULTATION, "x", null, null, null)
+
+    @Test
+    fun `a new consultation checkout stores the clinic ClinicVisits gives`() {
+        `when`(clinicVisits.clinicIdOf(any(Appointment::class.java) ?: visit())).thenReturn(7L)
+        assertEquals(7L, newCheckoutSaves().clinicId)
+    }
+
+    @Test
+    fun `a visit that is no clinic's visit gives a null clinic`() {
+        `when`(clinicVisits.clinicIdOf(any(Appointment::class.java) ?: visit())).thenReturn(null)
+        assertNull(newCheckoutSaves().clinicId)
     }
 
     @Test

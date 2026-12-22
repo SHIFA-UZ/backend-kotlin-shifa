@@ -22,8 +22,7 @@ class AppointmentOnlinePayments(private val payments: PaymentRepository) {
         return payments.findByAppointmentIdsAndKindAndStatusesOldestFirst(ids, PaymentKind.CONSULTATION, PAID_STATUSES)
             .mapNotNull { p ->
                 val appointmentId = p.appointment?.id ?: return@mapNotNull null
-                // payments.clinic_id arrives with V145 (BE-R1); BE-R1 fills this from Payment.clinicId
-                appointmentId to OnlinePaid(p.id, p.paymentNumber, p.paidAt, clinicId = null)
+                appointmentId to OnlinePaid(p.id, p.paymentNumber, p.paidAt, p.clinicId)
             }
             .toMap()
     }

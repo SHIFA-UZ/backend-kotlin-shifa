@@ -52,6 +52,7 @@ class PaymentService(
     private val doctorServicePrices: com.shifa.doctors.application.DoctorServicePrices,
     private val settlement: AppointmentPaymentSettlement,
     private val publicUrls: com.shifa.shared.PublicUrls,
+    private val clinicVisits: com.shifa.clinics.application.ClinicVisits,
 ) {
     private val log = LoggerFactory.getLogger(PaymentService::class.java)
 
@@ -208,7 +209,8 @@ class PaymentService(
                 payerUser = patient.user,
                 payeeDoctor = appointment.doctor,
                 gatewayPaymentId = gatewayResult.gatewayPaymentId,
-                gatewayCheckoutUrl = gatewayResult.checkoutUrl
+                gatewayCheckoutUrl = gatewayResult.checkoutUrl,
+                clinicId = clinicVisits.clinicIdOf(appointment),
             )
         )
 
