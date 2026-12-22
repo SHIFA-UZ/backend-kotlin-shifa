@@ -7218,6 +7218,19 @@
         ],
         "type": "object"
       },
+      "MarkNotCollectedRequest": {
+        "properties": {
+          "reason": {
+            "maxLength": 300,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "type": "object"
+      },
       "MeProfileDto": {
         "properties": {
           "email": {
@@ -7464,6 +7477,61 @@
             ]
           }
         },
+        "type": "object"
+      },
+      "NotCollectedMarkResponse": {
+        "properties": {
+          "appointmentId": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "appointmentPaymentStatus": {
+            "type": "string"
+          },
+          "clinicId": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "currency": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "expectedAmountMinor": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "markedAt": {
+            "type": "string"
+          },
+          "markedByName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "markedByUserId": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "appointmentId",
+          "appointmentPaymentStatus",
+          "clinicId",
+          "markedAt",
+          "reason"
+        ],
         "type": "object"
       },
       "NotificationDto": {
@@ -17591,6 +17659,64 @@
         },
         "tags": [
           "appointment-payment-confirm-controller"
+        ]
+      }
+    },
+    "/api/clinics/{clinicId}/finance/appointments/{appointmentId}/not-collected": {
+      "post": {
+        "operationId": "markNotCollected",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "clinicId",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "appointmentId",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Optional, 8-128 of [A-Za-z0-9_-]. When sent, the first 2xx answer for the key is replayed for 24 h. A repeat without a key is harmless: it answers the first mark.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MarkNotCollectedRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotCollectedMarkResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "appointment-payment-not-collected-controller"
         ]
       }
     },
