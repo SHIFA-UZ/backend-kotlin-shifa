@@ -30,13 +30,15 @@ import com.shifa.clinics.api.dto.UpsertCatalogItemRequest
 import com.shifa.clinics.application.ClinicAccessService
 import com.shifa.clinics.application.ClinicCatalogService
 import com.shifa.clinics.application.ClinicFinanceLedgerService
+import com.shifa.clinics.application.DeskPaymentAccess
+import com.shifa.clinics.application.DeskPaymentCommand
+import com.shifa.clinics.application.DeskPaymentService
 import com.shifa.clinics.application.TreatmentPlanFinanceService
 import com.shifa.clinics.application.TreatmentPlanFulfillmentService
 import com.shifa.clinics.domain.InstallmentPlan
 import com.shifa.clinics.domain.TreatmentPlan
 import com.shifa.clinics.domain.TreatmentPlanCatalogItem
 import com.shifa.clinics.domain.TreatmentPlanLine
-import com.shifa.clinics.domain.TreatmentPlanPayment
 import com.shifa.notifications.domain.Notification
 import com.shifa.shared.CodedStatusException
 import com.shifa.shared.ErrorCode
@@ -80,6 +82,7 @@ class TreatmentPlanController(
     private val financeAccess: com.shifa.clinics.application.ClinicFinanceAccessService,
     private val installmentService: com.shifa.clinics.application.InstallmentService,
     private val auditService: com.shifa.clinics.application.ClinicFinanceAuditService,
+    private val deskPayments: DeskPaymentService,
 ) {
 
     data class AppointmentSummaryDto(
@@ -769,8 +772,12 @@ class TreatmentPlanController(
 
         val user = users.findById(clinicAccess.resolveBookingActorUserId(principal)).orElse(null)
         req.initialPayment?.let { p ->
-            val payment = financeService.recordPaymentAndSync(plan.id, p.amountMinor, p.currency, p.method, p.memo?.trim(), user)
-            user?.let { auditService.log(plan.clinic, it, "RECORD_PAYMENT", "TREATMENT_PLAN_PAYMENT", payment.id) }
+            deskPayments.record(
+                DeskPaymentCommand(
+                    principal, DeskPaymentAccess.FINANCE_ROUTE, plan.id, p.amountMinor, p.currency, p.method, p.memo,
+                    allowOverpayment = p.allowOverpayment,
+                ),
+            )
         }
         req.installments?.let { composeInstallments(plan, it, user) }
         req.status?.let { plan.status = it }
@@ -1485,21 +1492,21 @@ class TreatmentPlanController(
         }
         clinicAccess.assertPrincipalMayAccessClinic(principal, plan.clinic.id!!)
         clinicAccess.assertPatientVisible(principal, plan.patient.id!!)
-        val uid = clinicAccess.resolveBookingActorUserId(principal)
-        val user = users.findById(uid).orElse(null)
-        paymentsRepo.save(
-            TreatmentPlanPayment(
-                plan = plan,
+        // Same access rule as always (no finance check, C4); the recorder repeats it under the plan lock.
+        deskPayments.record(
+            DeskPaymentCommand(
+                principal = principal,
+                access = DeskPaymentAccess.PLAN_ROUTE,
+                planId = planId,
                 amountMinor = body.amountMinor,
                 currency = body.currency,
                 method = body.method,
-                memo = body.memo?.trim(),
-                recordedByUser = user,
+                memo = body.memo,
+                allowOverpayment = body.allowOverpayment,
             ),
         )
         plan.updatedAt = OffsetDateTime.now()
         plans.save(plan)
-        financeService.recalculatePlanTotals(planId)
         val refreshedPlan = plans.findById(planId).orElseThrow()
         val owed = refreshedPlan.remainingAmountMinor
         if (owed > 0) {
@@ -1508,6 +1515,7 @@ class TreatmentPlanController(
                 Notification.Type.TREATMENT_PLAN_PAYMENT_REMINDER,
                 "Payment pending",
                 "You have an outstanding balance on your treatment plan. You can pay online in the app.",
+                afterCommit = true,
             )
         }
         return toSummary(plan)

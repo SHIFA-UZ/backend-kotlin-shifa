@@ -238,6 +238,8 @@ data class PaymentReq(
     val currency: String = "UZS",
     @field:NotNull val method: TreatmentPlanPayment.PaymentMethod,
     val memo: String?,
+    /** Absent: an amount above the outstanding balance is accepted (audited); false: refused with 409; true: accepted. */
+    val allowOverpayment: Boolean? = null,
 )
 
 data class PlanDoctorLocationDto(

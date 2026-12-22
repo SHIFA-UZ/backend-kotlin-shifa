@@ -49,6 +49,10 @@ enum class ErrorCode {
     IDEMPOTENCY_IN_PROGRESS,
     /** Treatment-plan compose: the installments do not add up to the outstanding amount (`outstandingMinor`, `scheduledMinor`). */
     INSTALLMENTS_MISMATCH,
+    /** Desk payment: its currency is not the plan's (or the financial record's); `planCurrency` in the body. */
+    PAYMENT_CURRENCY_MISMATCH,
+    /** Desk payment sent with `allowOverpayment: false` is above the plan's outstanding balance (`outstandingMinor`, `currency`). */
+    PAYMENT_EXCEEDS_OUTSTANDING,
 
     // Admin panel refusals that the status alone does not tell apart.
     /** Doctor activity list: more doctors match than one request aggregates (`doctorCount`, `maxDoctors`); narrow the search. */

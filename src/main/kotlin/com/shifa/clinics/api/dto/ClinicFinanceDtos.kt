@@ -85,6 +85,8 @@ data class RecordPaymentRequest(
     val financialRecordId: Long? = null,
     /** When set, payment applies to Finance → By appointment for this visit only (see ClinicFinanceLedgerService). */
     val linkedAppointmentId: Long? = null,
+    /** Absent: an amount above the outstanding balance is accepted (audited); false: refused with 409; true: accepted. */
+    val allowOverpayment: Boolean? = null,
 )
 
 data class PaymentHistoryDto(
@@ -102,6 +104,9 @@ data class PaymentHistoryDto(
     val financialRecordId: Long?,
     val linkedAppointmentId: Long?,
     val recordedAt: OffsetDateTime,
+    /** The person who recorded it; null for a copy of an online payment. */
+    val recordedByUserId: Long? = null,
+    val recordedByName: String? = null,
 )
 
 data class InstallmentItemSpecDto(
@@ -183,4 +188,6 @@ data class FinanceAuditLogDto(
     val entityId: Long?,
     val details: String?,
     val createdAt: OffsetDateTime,
+    val actorUserId: Long? = null,
+    val actorName: String? = null,
 )

@@ -9095,6 +9095,19 @@
             "format": "date-time",
             "type": "string"
           },
+          "recordedByName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "recordedByUserId": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
           "treatmentPlanId": {
             "format": "int64",
             "type": "integer"
@@ -9138,6 +9151,12 @@
       },
       "PaymentReq": {
         "properties": {
+          "allowOverpayment": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
           "amountMinor": {
             "format": "int64",
             "minimum": 1,
@@ -9786,6 +9805,12 @@
       },
       "RecordPaymentRequest": {
         "properties": {
+          "allowOverpayment": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
           "amountMinor": {
             "format": "int64",
             "minimum": 1,

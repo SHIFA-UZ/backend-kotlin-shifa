@@ -1,12 +1,19 @@
 package com.shifa.clinics.infrastructure
 
 import com.shifa.clinics.domain.TreatmentPlan
+import jakarta.persistence.LockModeType
 import org.springframework.data.jpa.repository.JpaRepository
+import org.springframework.data.jpa.repository.Lock
 import org.springframework.data.jpa.repository.Query
 import org.springframework.data.repository.query.Param
 import java.time.OffsetDateTime
+import java.util.Optional
 
 interface TreatmentPlanRepository : JpaRepository<TreatmentPlan, Long> {
+    /** Row lock: desk payments on one plan run one after the other (DeskPaymentService). */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT p FROM TreatmentPlan p WHERE p.id = :id")
+    fun findByIdForUpdate(@Param("id") id: Long): Optional<TreatmentPlan>
     fun findByClinic_IdAndPatient_IdOrderByCreatedAtDesc(clinicId: Long, patientId: Long): List<TreatmentPlan>
 
     fun findByClinic_IdOrderByUpdatedAtDescIdDesc(clinicId: Long): List<TreatmentPlan>

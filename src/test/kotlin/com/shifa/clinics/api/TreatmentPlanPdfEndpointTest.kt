@@ -82,6 +82,7 @@ class TreatmentPlanPdfEndpointTest {
     @MockitoBean lateinit var financeAccess: com.shifa.clinics.application.ClinicFinanceAccessService
     @MockitoBean lateinit var installmentService: com.shifa.clinics.application.InstallmentService
     @MockitoBean lateinit var auditService: com.shifa.clinics.application.ClinicFinanceAuditService
+    @MockitoBean lateinit var deskPayments: com.shifa.clinics.application.DeskPaymentService
 
     private val doctor = DoctorProfile(id = 9, user = User(id = 2, passwordHash = "x"), firstName = "Aziza", lastName = "Karimova")
     private val principal = DoctorPrincipal(doctor, listOf(SimpleGrantedAuthority("ROLE_DOCTOR")))

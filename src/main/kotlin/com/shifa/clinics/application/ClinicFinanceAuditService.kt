@@ -8,12 +8,16 @@ import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.TransactionDefinition
+import org.springframework.transaction.annotation.Propagation
+import org.springframework.transaction.annotation.Transactional
 import org.springframework.transaction.support.TransactionTemplate
+import tools.jackson.databind.ObjectMapper
 
 @Service
 class ClinicFinanceAuditService(
     private val auditRepo: ClinicFinanceAuditLogRepository,
     transactionManager: PlatformTransactionManager,
+    private val objectMapper: ObjectMapper,
 ) {
     private val log = LoggerFactory.getLogger(ClinicFinanceAuditService::class.java)
 
@@ -76,5 +80,16 @@ class ClinicFinanceAuditService(
                 e.message,
             )
         }
+    }
+
+    /**
+     * Audit row for a money write, in the caller's transaction (money rule 5): a failure here fails the payment.
+     * Throws when there is no transaction. [details] holds ids and amounts only, never patient data; an empty map is
+     * stored as NULL.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    fun record(clinicId: Long, userId: Long, actionType: String, entityType: String, entityId: Long?, details: Map<String, Any?>) {
+        val json = details.takeIf { it.isNotEmpty() }?.let { objectMapper.writeValueAsString(it) }
+        auditRepo.insertRow(clinicId, userId, actionType, entityType, entityId, json)
     }
 }

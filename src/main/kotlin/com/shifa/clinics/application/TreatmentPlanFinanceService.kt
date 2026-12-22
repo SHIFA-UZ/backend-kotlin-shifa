@@ -37,20 +37,33 @@ class TreatmentPlanFinanceService(
     private fun lineTotal(line: com.shifa.clinics.domain.TreatmentPlanLine): Long =
         (line.unitPriceMinor * line.quantity - line.discountMinor).coerceAtLeast(0)
 
-    /** Live totals from lines + payments (same formula as treatment-plan summaries). */
+    /**
+     * Live totals from lines + payments (same formula as treatment-plan summaries). With [currency] only the lines and
+     * payments in that currency count (the desk recorder's cap); without it every row counts, as the old readers expect.
+     */
     @Transactional(readOnly = true)
-    fun planLiveTotals(planId: Long): PlanLiveTotals {
-        val lines = linesRepo.findByPlan_IdOrderBySortOrderAscIdAsc(planId)
+    fun planLiveTotals(planId: Long, currency: String? = null): PlanLiveTotals {
+        fun <T> List<T>.inCurrency(of: (T) -> String) =
+            if (currency == null) this else filter { of(it).trim().equals(currency, ignoreCase = true) }
+        val lines = linesRepo.findByPlan_IdOrderBySortOrderAscIdAsc(planId).inCurrency { it.currency }
         val estimated = lines.sumOf { lineTotal(it) }
-        val paid = paymentsRepo.findByPlan_IdOrderByRecordedAtAsc(planId).sumOf { it.amountMinor }
-        val currency = lines.firstOrNull()?.currency ?: "UZS"
+        val paid = paymentsRepo.findByPlan_IdOrderByRecordedAtAsc(planId).inCurrency { it.currency }.sumOf { it.amountMinor }
         return PlanLiveTotals(
             estimatedMinor = estimated,
             paidMinor = paid,
             remainingMinor = (estimated - paid).coerceAtLeast(0),
-            currency = currency,
+            currency = currency ?: lines.firstOrNull()?.currency ?: "UZS",
         )
     }
+
+    /**
+     * The one currency a plan holds: its first priced line's (zero-price slot placeholders are written as UZS whatever the
+     * clinic uses, so they do not count), else its first payment's, else null (the first money sets it).
+     */
+    @Transactional(readOnly = true)
+    fun planCurrency(planId: Long): String? =
+        linesRepo.findByPlan_IdOrderBySortOrderAscIdAsc(planId).firstOrNull { lineTotal(it) > 0 }?.currency
+            ?: paymentsRepo.findByPlan_IdOrderByRecordedAtAsc(planId).firstOrNull()?.currency
 
     @Transactional
     fun recalculatePlanTotals(planId: Long): TreatmentPlan {
