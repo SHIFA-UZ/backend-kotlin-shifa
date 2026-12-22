@@ -864,6 +864,293 @@
         ],
         "type": "object"
       },
+      "ApprovalCountsDto": {
+        "properties": {
+          "all": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "overdue": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "today": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "upcoming": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "all",
+          "overdue",
+          "today",
+          "upcoming"
+        ],
+        "type": "object"
+      },
+      "ApprovalDoctorDto": {
+        "properties": {
+          "count": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "count",
+          "id",
+          "name"
+        ],
+        "type": "object"
+      },
+      "ApprovalGroupDto": {
+        "properties": {
+          "bucket": {
+            "type": "string"
+          },
+          "clinicDay": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "count": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "totals": {
+            "items": {
+              "$ref": "#/components/schemas/CurrencyTotal"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "bucket",
+          "count",
+          "totals"
+        ],
+        "type": "object"
+      },
+      "ApprovalRowDto": {
+        "properties": {
+          "appointmentId": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "appointmentStatus": {
+            "type": "string"
+          },
+          "bucket": {
+            "type": "string"
+          },
+          "canConfirm": {
+            "type": "boolean"
+          },
+          "clinicDay": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "doctorId": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "doctorName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "endAt": {
+            "type": "string"
+          },
+          "hint": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "patientId": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "patientName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "priceMinor": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "serviceId": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "serviceTitle": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "startAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "appointmentId",
+          "appointmentStatus",
+          "bucket",
+          "canConfirm",
+          "clinicDay",
+          "currency",
+          "doctorId",
+          "endAt",
+          "patientId",
+          "priceMinor",
+          "startAt"
+        ],
+        "type": "object"
+      },
+      "ApprovalsCountResponse": {
+        "properties": {
+          "count": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "totals": {
+            "items": {
+              "$ref": "#/components/schemas/CurrencyTotal"
+            },
+            "type": "array"
+          },
+          "truncated": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "count",
+          "totals",
+          "truncated"
+        ],
+        "type": "object"
+      },
+      "ApprovalsResponse": {
+        "properties": {
+          "confirmedToday": {
+            "items": {
+              "$ref": "#/components/schemas/ConfirmedRowDto"
+            },
+            "type": "array"
+          },
+          "confirmedTodayCount": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "confirmedTodayTotals": {
+            "items": {
+              "$ref": "#/components/schemas/CurrencyTotal"
+            },
+            "type": "array"
+          },
+          "content": {
+            "items": {
+              "$ref": "#/components/schemas/ApprovalRowDto"
+            },
+            "type": "array"
+          },
+          "count": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "counts": {
+            "$ref": "#/components/schemas/ApprovalCountsDto"
+          },
+          "doctors": {
+            "items": {
+              "$ref": "#/components/schemas/ApprovalDoctorDto"
+            },
+            "type": "array"
+          },
+          "groups": {
+            "items": {
+              "$ref": "#/components/schemas/ApprovalGroupDto"
+            },
+            "type": "array"
+          },
+          "last": {
+            "type": "boolean"
+          },
+          "page": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "services": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "size": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "timeZone": {
+            "type": "string"
+          },
+          "today": {
+            "type": "string"
+          },
+          "totalElements": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "totals": {
+            "items": {
+              "$ref": "#/components/schemas/CurrencyTotal"
+            },
+            "type": "array"
+          },
+          "truncated": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "confirmedToday",
+          "confirmedTodayCount",
+          "confirmedTodayTotals",
+          "content",
+          "count",
+          "counts",
+          "doctors",
+          "groups",
+          "last",
+          "page",
+          "services",
+          "size",
+          "timeZone",
+          "today",
+          "totalElements",
+          "totals",
+          "truncated"
+        ],
+        "type": "object"
+      },
       "ApptDto": {
         "properties": {
           "endAt": {
@@ -3021,6 +3308,77 @@
         ],
         "type": "object"
       },
+      "ConfirmedRowDto": {
+        "properties": {
+          "amountMinor": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "appointmentId": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "confirmedByName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "currency": {
+            "type": "string"
+          },
+          "doctorName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "hasReceipt": {
+            "type": "boolean"
+          },
+          "method": {
+            "type": "string"
+          },
+          "paidAt": {
+            "type": "string"
+          },
+          "patientId": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "patientName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "paymentNumber": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "paymentRef": {
+            "type": "string"
+          },
+          "serviceTitle": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "amountMinor",
+          "appointmentId",
+          "currency",
+          "hasReceipt",
+          "method",
+          "paidAt",
+          "patientId",
+          "paymentNumber",
+          "paymentRef"
+        ],
+        "type": "object"
+      },
       "ConnectionStatesDto": {
         "properties": {
           "active": {
@@ -3897,6 +4255,27 @@
           "startDate",
           "taskName",
           "timesPerDay"
+        ],
+        "type": "object"
+      },
+      "CurrencyTotal": {
+        "properties": {
+          "amountMinor": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "count": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "currency": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "amountMinor",
+          "count",
+          "currency"
         ],
         "type": "object"
       },
@@ -17212,6 +17591,128 @@
         },
         "tags": [
           "appointment-payment-confirm-controller"
+        ]
+      }
+    },
+    "/api/clinics/{clinicId}/finance/approvals": {
+      "get": {
+        "operationId": "approvals",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "clinicId",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "filter",
+            "required": false,
+            "schema": {
+              "default": "ALL",
+              "enum": [
+                "ALL",
+                "TODAY",
+                "UPCOMING",
+                "OVERDUE"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "doctorId",
+            "required": false,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "service",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "size",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApprovalsResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "clinic-approvals-controller"
+        ]
+      }
+    },
+    "/api/clinics/{clinicId}/finance/approvals/count": {
+      "get": {
+        "operationId": "approvalsCount",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "clinicId",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApprovalsCountResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "clinic-approvals-controller"
         ]
       }
     },

@@ -75,4 +75,8 @@ class Appointments(private val repo: AppointmentRepository, private val entityMa
     fun save(entity: Appointment): Appointment = repo.save(entity)
     @Transactional(readOnly = true)
     fun findAllById(ids: Iterable<Long>): List<Appointment> = repo.findAllById(ids)
+    /** The approvals queue of a clinic, doctor and patient loaded (finance BE-W9). */
+    @Transactional(readOnly = true)
+    fun findAwaitingClinicPayment(clinicId: Long, statuses: Collection<Appointment.Status>, pageable: Pageable): List<Appointment> =
+        repo.findAwaitingClinicPayment(clinicId, statuses, pageable)
 }
