@@ -14,6 +14,10 @@ data class BookReq(
     val resourceDoctorId: Long? = null,
     /** Optional: the earlier appointment of the same patient this visit follows up (400 otherwise). */
     val followUpOf: Long? = null,
+    /** Optional (D7): a doctor service of the booked doctor. A price above 0 makes the visit pay-in-clinic. Not with [catalogItemId]. */
+    val serviceId: Long? = null,
+    /** Optional (D7): a clinic catalogue item (`catalog:<id>` of plan-services) that the booked doctor offers. Not with [serviceId]. */
+    val catalogItemId: Long? = null,
 )
 
 /** startAt/endAt: ISO 8601 UTC. */
@@ -29,4 +33,11 @@ data class ApptDto(
     val locationId: Long? = null,
     val locationLabel: String? = null,
     val followUpOf: Long? = null,
+    /** D7 snapshot of the booked service; the server's price, not the form's preview. */
+    val serviceId: Long? = null,
+    val serviceTitle: String? = null,
+    /** `PAY_IN_CLINIC` for a priced service, else `NOT_REQUIRED`. */
+    val paymentStatus: String? = null,
+    val paymentAmountMinor: Long? = null,
+    val paymentCurrency: String? = null,
 )

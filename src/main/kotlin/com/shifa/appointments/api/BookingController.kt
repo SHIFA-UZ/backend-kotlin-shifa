@@ -56,6 +56,8 @@ class BookingController(
                     reason = b.reason,
                     isVideo = b.isVideo,
                     followUpOf = b.followUpOf,
+                    serviceId = b.serviceId,
+                    catalogItemId = b.catalogItemId,
                 ),
             )
         } catch (e: NoSuchElementException) {
@@ -78,6 +80,11 @@ class BookingController(
             locationId = saved.locationRef?.id,
             locationLabel = saved.locationRef?.label,
             followUpOf = saved.followUpOfAppointmentId,
+            serviceId = saved.serviceId,
+            serviceTitle = saved.serviceTitle,
+            paymentStatus = saved.paymentStatus.name,
+            paymentAmountMinor = saved.paymentAmountMinor,
+            paymentCurrency = saved.paymentCurrency,
         )
     }
 }

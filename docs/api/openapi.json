@@ -909,7 +909,39 @@
           "patientName": {
             "type": "string"
           },
+          "paymentAmountMinor": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "paymentCurrency": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "paymentStatus": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "serviceId": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "serviceTitle": {
             "type": [
               "string",
               "null"
@@ -1192,6 +1224,13 @@
       },
       "BookReq": {
         "properties": {
+          "catalogItemId": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
           "followUpOf": {
             "format": "int64",
             "type": [
@@ -1229,6 +1268,13 @@
             ]
           },
           "resourceDoctorId": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "serviceId": {
             "format": "int64",
             "type": [
               "integer",
