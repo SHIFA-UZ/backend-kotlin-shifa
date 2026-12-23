@@ -302,6 +302,25 @@ class ClinicFinanceInsightsIntegrationTest {
     }
 
     @Test
+    fun `delta is null, not capped, when the change is beyond 999 percent`() = rolledBack {
+        val b = bounds()
+        online(100, paidAt = b.previousFrom.plus(1, HOURS))
+        online(1_099)
+        assertEquals(999L, insights().long("$.collected.deltaPercent"), "1 099 against 100")
+        online(1)
+        assertNull(insights().read("$.collected.deltaPercent"), "1 100 against 100 = +1 000 %")
+    }
+
+    @Test
+    fun `delta is null for a previous window of one minor unit against a large one`() = rolledBack {
+        online(1, paidAt = bounds().previousFrom.plus(1, HOURS))
+        online(50_000_000)
+        val json = insights()
+        assertEquals(1L, json.long("$.collected.previousCollectedMinor"))
+        assertNull(json.read("$.collected.deltaPercent"))
+    }
+
+    @Test
     fun `the full fixed set gives the expected figures and delta`() = rolledBack {
         fixedSet()
         val json = insights()

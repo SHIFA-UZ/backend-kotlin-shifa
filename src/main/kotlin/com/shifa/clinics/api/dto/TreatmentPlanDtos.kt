@@ -4,10 +4,12 @@ import com.shifa.clinics.api.TreatmentPlanController.LineDetailDto
 import com.shifa.clinics.domain.TreatmentPlan
 import com.shifa.clinics.domain.TreatmentPlanLine
 import com.shifa.clinics.domain.TreatmentPlanPayment
+import com.shifa.shared.api.WholeMinorUnits
 import jakarta.validation.Valid
 import jakarta.validation.constraints.Min
 import jakarta.validation.constraints.NotBlank
 import jakarta.validation.constraints.NotNull
+import tools.jackson.databind.annotation.JsonDeserialize
 import java.time.LocalDate
 
 
@@ -234,7 +236,7 @@ data class PatchPlanStatusRequest(val status: TreatmentPlan.Status)
 data class LinkAppointmentReq(val lineId: Long, val appointmentId: Long?)
 
 data class PaymentReq(
-    @field:Min(1) val amountMinor: Long,
+    @field:Min(1) @JsonDeserialize(using = WholeMinorUnits::class) val amountMinor: Long,
     val currency: String = "UZS",
     @field:NotNull val method: TreatmentPlanPayment.PaymentMethod,
     val memo: String?,

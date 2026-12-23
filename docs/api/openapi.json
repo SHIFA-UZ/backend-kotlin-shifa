@@ -2650,6 +2650,9 @@
               "null"
             ]
           },
+          "refundDue": {
+            "type": "boolean"
+          },
           "refundRoutes": {
             "items": {
               "type": "string"
@@ -2691,6 +2694,7 @@
           "number",
           "paidAt",
           "ref",
+          "refundDue",
           "refundRoutes",
           "refundableMinor",
           "refundedMinor",
@@ -2891,6 +2895,9 @@
           "ref": {
             "type": "string"
           },
+          "refundDue": {
+            "type": "boolean"
+          },
           "refundedMinor": {
             "format": "int64",
             "type": "integer"
@@ -2914,6 +2921,7 @@
           "number",
           "paidAt",
           "ref",
+          "refundDue",
           "refundedMinor",
           "status"
         ],

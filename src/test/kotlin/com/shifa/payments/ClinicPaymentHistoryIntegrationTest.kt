@@ -458,6 +458,34 @@ class ClinicPaymentHistoryIntegrationTest {
     }
 
     @Test
+    fun `a user with a staff name and a doctor profile is shown by the staff name, as Approvals shows them`() = rolledBack {
+        jdbc.update("UPDATE users SET staff_first_name = 'Desk', staff_last_name = 'Name' WHERE id = ?", owner())
+        val id = desk(50_000)
+        fx.refund(LEDGER, id, 10_000, owner())
+        val json = detail("PAY-${number(LEDGER, id)}").contentAsString
+        assertEquals("Desk Name", json.read("$.confirmedByName"))
+        assertEquals("Desk Name", json.read("$.refunds[0].byName"))
+        assertEquals(listOf("Desk Name", "Desk Name"), json.read("$.events[*].byName"))
+    }
+
+    @Test
+    fun `a paid visit that was cancelled says refundDue on row and detail until it is fully refunded`() = rolledBack {
+        val v = visit()
+        val id = desk(50_000, v = v)
+        val ref = "PAY-${number(LEDGER, id)}"
+        fun row() = JsonPath.read<List<Boolean>>(history(), "$.content[?(@.ref == '$ref')].refundDue").single()
+        fun inDetail() = detail(ref).contentAsString.read("$.refundDue")
+        assertEquals(false, row())
+        assertEquals(false, inDetail())
+        jdbc.update("UPDATE appointments SET status = 'CANCELLED', refund_required = TRUE WHERE id = ?", v)
+        assertEquals(true, row())
+        assertEquals(true, inDetail())
+        fx.refund(LEDGER, id, 50_000, owner())
+        assertEquals(false, row())
+        assertEquals(false, inDetail())
+    }
+
+    @Test
     fun `detail of a clinic payment with a receipt shows file name, type, size and upload time, and the row says hasReceipt`() = rolledBack {
         val id = desk(50_000)
         val receipt = "INSERT INTO clinic_payment_receipts (payment_id, file_path, content_type, size_bytes, uploaded_at) VALUES (?, ?, ?, ?, ?)"

@@ -32,6 +32,8 @@ data class ClinicPaymentRowDto(
     val doctorId: Long?,
     val doctorName: String?,
     val hasReceipt: Boolean,
+    /** The visit is marked for a refund and this payment still holds money (same rule as the patient list). */
+    val refundDue: Boolean,
 ) {
     companion object {
         fun from(l: PaymentLine): ClinicPaymentRowDto {
@@ -58,6 +60,7 @@ data class ClinicPaymentRowDto(
                 doctorId = l.doctorId,
                 doctorName = l.doctorName,
                 hasReceipt = l.hasReceipt,
+                refundDue = l.refundDue,
             )
         }
     }
@@ -152,6 +155,7 @@ data class ClinicPaymentDetailDto(
     val doctorId: Long?,
     val doctorName: String?,
     val hasReceipt: Boolean,
+    val refundDue: Boolean,
     val reference: String?,
     val note: String?,
     val confirmedByUserId: Long?,
@@ -187,7 +191,7 @@ data class ClinicPaymentDetailDto(
                 providerCode = row.providerCode, providerName = row.providerName, clinicMethod = row.clinicMethod,
                 patientId = row.patientId, patientName = row.patientName,
                 appointmentId = row.appointmentId, appointmentStartAt = row.appointmentStartAt, serviceTitle = row.serviceTitle,
-                doctorId = row.doctorId, doctorName = row.doctorName, hasReceipt = row.hasReceipt,
+                doctorId = row.doctorId, doctorName = row.doctorName, hasReceipt = row.hasReceipt, refundDue = row.refundDue,
                 reference = l.reference,
                 note = l.note,
                 confirmedByUserId = l.confirmedByUserId,

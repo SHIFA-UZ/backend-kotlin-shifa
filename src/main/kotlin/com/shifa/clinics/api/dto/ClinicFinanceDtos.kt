@@ -1,9 +1,11 @@
 package com.shifa.clinics.api.dto
 
 import com.shifa.clinics.domain.TreatmentPlanPayment
+import com.shifa.shared.api.WholeMinorUnits
 import jakarta.validation.constraints.Min
 import jakarta.validation.constraints.NotBlank
 import jakarta.validation.constraints.NotNull
+import tools.jackson.databind.annotation.JsonDeserialize
 import java.time.LocalDate
 import java.time.OffsetDateTime
 
@@ -78,7 +80,7 @@ data class PatchFinancialRecordRequest(
 
 data class RecordPaymentRequest(
     @field:NotNull val treatmentPlanId: Long,
-    @field:Min(1) val amountMinor: Long,
+    @field:Min(1) @JsonDeserialize(using = WholeMinorUnits::class) val amountMinor: Long,
     val currency: String = "UZS",
     @field:NotNull val method: TreatmentPlanPayment.PaymentMethod,
     val memo: String?,

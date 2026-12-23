@@ -65,27 +65,28 @@ data class ClinicFinanceInsights(
     val refundCount: Long get() = app.refundCount + clinic.refundCount
     val collectedMinor: Long get() = app.collectedMinor + clinic.collectedMinor
 
-    /** `(current − previous) × 100 / previous`, half up; null when the previous window collected nothing. */
+    /**
+     * `(current − previous) × 100 / previous`, half up; null when the previous window collected nothing or the change is
+     * beyond ±[MAX_DELTA_PERCENT] % (a few minor units before: not a meaningful comparison). Never 0 for "no data".
+     */
     val deltaPercent: Int? get() = percent(collectedMinor - previousCollectedMinor, previousCollectedMinor)
+        ?.takeIf { it.abs() <= MAX_DELTA_PERCENT }?.toInt()
 
     /** [part] as a whole percent of the collected total, half up; null when the total is 0. */
-    fun sharePercent(part: Long): Int? = percent(part, collectedMinor)
+    fun sharePercent(part: Long): Int? = percent(part, collectedMinor)?.toInt()
 
     /** The single largest heat-map cell; on a tie the earlier weekday, then the earlier hour (the cells come in that order). */
     val busiest: HeatCell? get() = heatmap.maxByOrNull { it.paidVisits }
 
-    // ponytail: a percent beyond Int (previous window of a few minor units) is capped at Int.MAX_VALUE; widen the field if it matters.
-    private fun percent(part: Long, whole: Long): Int? = if (whole == 0L) {
+    private fun percent(part: Long, whole: Long): BigDecimal? = if (whole == 0L) {
         null
     } else {
         BigDecimal.valueOf(part).multiply(HUNDRED).divide(BigDecimal.valueOf(whole), 0, RoundingMode.HALF_UP)
-            .coerceIn(INT_MIN, INT_MAX).toInt()
     }
 
     private companion object {
         val HUNDRED: BigDecimal = BigDecimal.valueOf(100)
-        val INT_MIN: BigDecimal = BigDecimal.valueOf(Int.MIN_VALUE.toLong())
-        val INT_MAX: BigDecimal = BigDecimal.valueOf(Int.MAX_VALUE.toLong())
+        val MAX_DELTA_PERCENT: BigDecimal = BigDecimal.valueOf(999)
     }
 }
 

@@ -23,9 +23,12 @@ object PaymentLedgerSql {
 
     internal fun doctorName(d: String) = "NULLIF(TRIM(CONCAT($d.first_name, ' ', $d.last_name)), '')"
 
-    /** The display name of a user who recorded money: the doctor profile's name, else the staff name. */
+    /**
+     * The display name of a user who recorded money: the staff name, else the doctor profile's name. The same order as
+     * `ClinicActorNames.displayName`, so History, payment detail, refunds and Approvals show one name for one person.
+     */
     fun userName(u: String, d: String): String =
-        "COALESCE(${doctorName(d)}, NULLIF(TRIM(CONCAT($u.staff_first_name, ' ', $u.staff_last_name)), ''))"
+        "COALESCE(NULLIF(TRIM(CONCAT($u.staff_first_name, ' ', $u.staff_last_name)), ''), ${doctorName(d)})"
 
     val LINES_CTE = """
         WITH payment_lines AS (

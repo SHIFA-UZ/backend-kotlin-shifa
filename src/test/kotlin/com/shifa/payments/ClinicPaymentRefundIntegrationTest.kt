@@ -512,6 +512,18 @@ class ClinicPaymentRefundIntegrationTest {
         assertEquals(0, refundRows(ONLINE, p))
     }
 
+    @Test
+    fun `a fractional amount is 400 MALFORMED_BODY and one written with a zero fraction is accepted`() = rolledBack {
+        val p = online(visit())
+        val refused = postRefund(ref(ONLINE, p), """{"amountMinor": 1000.5}""", newKey())
+        assertEquals(400, refused.status, refused.contentAsString)
+        assertEquals("MALFORMED_BODY", refused.contentAsString.read("$.code"))
+        assertEquals(0, refundRows(ONLINE, p))
+        val ok = postRefund(ref(ONLINE, p), """{"amountMinor": 1000.0}""", newKey())
+        assertEquals(201, ok.status, ok.contentAsString)
+        assertEquals(1_000L, line(ONLINE, p).refundedMinor)
+    }
+
     // ---------- what cannot be refunded, who cannot ----------
 
     @Test

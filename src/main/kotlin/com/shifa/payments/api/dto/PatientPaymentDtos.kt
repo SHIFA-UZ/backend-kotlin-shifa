@@ -6,7 +6,6 @@ import com.shifa.payments.application.PatientPaymentPage
 import com.shifa.payments.application.PaymentProviders
 import com.shifa.payments.domain.PaymentChannel
 import com.shifa.payments.domain.PaymentLine
-import com.shifa.payments.domain.PaymentLineStatus
 import com.shifa.payments.domain.PaymentRefundLine
 import com.shifa.payments.domain.patientVisibleReason
 import java.time.Instant
@@ -79,7 +78,7 @@ data class PatientPaymentRowDto(
                 doctorName = l.doctorName,
                 clinicName = l.clinicName,
                 doctorPhotoUrl = photoUrl(l.doctorAvatarPath),
-                refundDue = l.refundRequired == true && l.collectedMinor > 0 && l.status != PaymentLineStatus.FAILED,
+                refundDue = l.refundDue,
                 hasReceipt = l.hasReceipt,
             )
         }

@@ -817,11 +817,7 @@ class FinanceApprovalsIntegrationTest {
 
     @Test
     fun `an old-style plan payment without the new flag may exceed the balance`() = rolledBack {
-        val plan = jdbc.queryForObject(
-            "INSERT INTO treatment_plans (clinic_id, patient_id, status, title) VALUES (?, ?, 'ACTIVE', 'W13 overpay') RETURNING id",
-            Long::class.java, seedClinic(), jasur(),
-        )!!
-        jdbc.update("INSERT INTO treatment_plan_lines (plan_id, title, unit_price_minor, currency) VALUES (?, 'Filling', 100000, 'UZS')", plan)
+        val plan = planWithLine()
         // The body an installed build sends: no allowOverpayment, no Idempotency-Key.
         val response = mockMvc.perform(
             post("/api/treatment-plans/$plan/payments").header("Authorization", bearer(OWNER)).contentType(MediaType.APPLICATION_JSON)
@@ -829,6 +825,79 @@ class FinanceApprovalsIntegrationTest {
         ).andReturn().response
         assertEquals(200, response.status, response.contentAsString)
         assertEquals(150_000L, count("SELECT sum(amount_minor) FROM treatment_plan_payments WHERE plan_id = ?", plan))
+    }
+
+    // ---------- money amounts are whole minor units ----------
+
+    private fun moneyCall(path: String, body: String): MockHttpServletResponse = mockMvc.perform(
+        post(path).header("Authorization", bearer(OWNER)).header("Idempotency-Key", UUID.randomUUID().toString())
+            .contentType(MediaType.APPLICATION_JSON).content(body),
+    ).andReturn().response
+
+    /** The answer the refund route gives a fractional amount. */
+    private fun assertMalformed(response: MockHttpServletResponse) {
+        assertEquals(400, response.status, response.contentAsString)
+        assertEquals("MALFORMED_BODY", response.json("$.code"))
+    }
+
+    private fun planWithLine(): Long = jdbc.queryForObject(
+        "INSERT INTO treatment_plans (clinic_id, patient_id, status, title) VALUES (?, ?, 'ACTIVE', 'Whole units') RETURNING id",
+        Long::class.java, seedClinic(), jasur(),
+    )!!.also { jdbc.update("INSERT INTO treatment_plan_lines (plan_id, title, unit_price_minor, currency) VALUES (?, 'Filling', 100000, 'UZS')", it) }
+
+    private fun planPaid(plan: Long) = count("SELECT COALESCE(sum(amount_minor), 0) FROM treatment_plan_payments WHERE plan_id = ?", plan)
+
+    @Test
+    fun `confirm refuses a fractional amount and accepts one written with a zero fraction`() = rolledBack {
+        val v = visit(doctorId(OWNER))
+        val path = "/api/clinics/${seedClinic()}/finance/appointments/$v/confirm-payment"
+        assertMalformed(moneyCall(path, """{"amountMinor":$PRICE.5,"method":"CASH"}"""))
+        assertEquals(0L, settlements(v))
+        val ok = moneyCall(path, """{"amountMinor":$PRICE.0,"method":"CASH"}""")
+        assertEquals(200, ok.status, ok.contentAsString)
+        assertEquals(PRICE, count("SELECT amount_minor FROM treatment_plan_payments WHERE linked_appointment_id = ?", v))
+    }
+
+    @Test
+    fun `a desk payment refuses a fractional amount and accepts one written with a zero fraction`() = rolledBack {
+        val plan = planWithLine()
+        val path = "/api/clinics/${seedClinic()}/finance/payments"
+        assertMalformed(moneyCall(path, """{"treatmentPlanId":$plan,"amountMinor":5000.5,"method":"CASH","memo":null}"""))
+        assertEquals(0L, planPaid(plan))
+        val ok = moneyCall(path, """{"treatmentPlanId":$plan,"amountMinor":5000.0,"method":"CASH","memo":null}""")
+        assertEquals(200, ok.status, ok.contentAsString)
+        assertEquals(5_000L, planPaid(plan))
+    }
+
+    @Test
+    fun `a plan payment refuses a fractional amount and accepts one written with a zero fraction`() = rolledBack {
+        val plan = planWithLine()
+        val path = "/api/treatment-plans/$plan/payments"
+        assertMalformed(moneyCall(path, """{"amountMinor":5000.5,"currency":"UZS","method":"CASH","memo":null}"""))
+        assertEquals(0L, planPaid(plan))
+        val ok = moneyCall(path, """{"amountMinor":5000.0,"currency":"UZS","method":"CASH","memo":null}""")
+        assertEquals(200, ok.status, ok.contentAsString)
+        assertEquals(5_000L, planPaid(plan))
+    }
+
+    @Test
+    fun `compose refuses a fractional first payment and accepts one written with a zero fraction`() = rolledBack {
+        fun compose(amount: String) = moneyCall(
+            "/api/treatment-plans/compose",
+            """{"plan":{"clinicId":${seedClinic()},"patientId":${jasur()},"attendingDoctorId":null,"title":"$marker compose",
+               "diagnosis":null,"notes":null,"paymentReminderDays":null},
+               "lines":[{"catalogItemId":null,"title":"Filling","quantity":1,"unitPriceMinor":100000}],
+               "initialPayment":{"amountMinor":$amount,"method":"CASH","memo":null}}""",
+        )
+        fun composedPaid() = count(
+            "SELECT COALESCE(sum(p.amount_minor), 0) FROM treatment_plan_payments p JOIN treatment_plans t ON t.id = p.plan_id WHERE t.title = ?",
+            "$marker compose",
+        )
+        assertMalformed(compose("5000.5"))
+        assertEquals(0L, count("SELECT count(*) FROM treatment_plans WHERE title = ?", "$marker compose"))
+        val ok = compose("5000.0")
+        assertEquals(200, ok.status, ok.contentAsString)
+        assertEquals(5_000L, composedPaid())
     }
 
     // ---------- the doctor-side answers ----------

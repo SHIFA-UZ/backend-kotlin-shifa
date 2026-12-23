@@ -55,6 +55,9 @@ data class PaymentLine(
 ) {
     val collectedMinor: Long get() = amountMinor - refundedMinor
     val ref: String get() = "PAY-$number"
+
+    /** A refund is owed: the visit is marked `refund_required` and this line, not a failed attempt, still holds money. */
+    val refundDue: Boolean get() = refundRequired == true && collectedMinor > 0 && status != PaymentLineStatus.FAILED
 }
 
 data class PaymentRefundLine(
