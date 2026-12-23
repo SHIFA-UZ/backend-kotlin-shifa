@@ -29,6 +29,7 @@ import com.shifa.payments.application.AppointmentPaymentSettlement
 import com.shifa.shared.CodedStatusException
 import com.shifa.shared.ErrorCode
 import com.shifa.shared.api.MAX_AMOUNT_MINOR
+import com.shifa.shared.api.MAX_LINE_QUANTITY
 import com.shifa.shared.security.JwtService
 import com.shifa.shared.security.PatientPrincipal
 import com.shifa.shared.security.PrincipalResolverService
@@ -52,8 +53,10 @@ import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.mock.web.MockHttpServletResponse
 import org.springframework.mock.web.MockMultipartFile
 import org.springframework.test.web.servlet.MockMvc
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
 import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.support.TransactionTemplate
@@ -1033,6 +1036,41 @@ class FinanceApprovalsIntegrationTest {
         assertEquals(400, desk.status, desk.contentAsString)
         assertEquals("VALIDATION", desk.json("$.code"))
         assertEquals(0L, planPaid(plan))
+    }
+
+    @Test
+    fun `a price or quantity above the shared upper bound is refused on every route that stores one`() = rolledBack {
+        val over = MAX_AMOUNT_MINOR + 1
+        val tooMany = MAX_LINE_QUANTITY + 1
+        val clinic = seedClinic()
+        val plan = planWithLine()
+        val catalogItem = jdbc.queryForObject(
+            "INSERT INTO treatment_plan_catalog_items (clinic_id, title, default_price_minor) VALUES (?, 'Bounded', 1000) RETURNING id",
+            Long::class.java, clinic,
+        )!!
+        fun send(request: MockHttpServletRequestBuilder, body: String) = mockMvc.perform(
+            request.header("Authorization", bearer(OWNER)).contentType(MediaType.APPLICATION_JSON).content(body),
+        ).andReturn().response
+        fun assertRefused(response: MockHttpServletResponse) = assertEquals(400, response.status, response.contentAsString)
+        assertRefused(send(post("/api/treatment-plans/$plan/lines"), """[{"title":"X","quantity":$tooMany,"unitPriceMinor":1}]"""))
+        assertRefused(send(post("/api/treatment-plans/$plan/lines"), """[{"title":"X","quantity":1,"unitPriceMinor":$over}]"""))
+        // Each bound holds, but the line total does not: plan sums must not overflow.
+        assertRefused(send(post("/api/treatment-plans/$plan/lines"), """[{"title":"X","quantity":2,"unitPriceMinor":$MAX_AMOUNT_MINOR}]"""))
+        assertRefused(send(post("/api/treatment-plans/catalog-items"), """{"clinicId":$clinic,"title":"X","defaultPriceMinor":$over}"""))
+        assertRefused(send(patch("/api/treatment-plans/catalog-items/$catalogItem"), """{"defaultPriceMinor":$over}"""))
+        assertRefused(send(post("/api/doctors/me/services"), """{"title":"X","prices":[{"amountMinor":$over,"currency":"UZS"}]}"""))
+        assertRefused(send(patch("/api/doctors/me/profile"), """{"consultationPriceMinor":$over}"""))
+        val v = visit(doctorId(OWNER))
+        listOf(
+            """{"catalogItemId":$catalogItem,"quantity":$tooMany}""",
+            """{"catalogItemId":$catalogItem,"unitPriceMinor":$over}""",
+            """{"catalogItemId":$catalogItem,"unitPriceMinor":-1}""",
+        ).forEach {
+            val charge = moneyCall("/api/clinics/$clinic/appointments/$v/visit-charges", "[$it]")
+            assertRefused(charge)
+            assertEquals("VALIDATION", charge.json("$.code")) // the bound, not the catalog check
+        }
+        assertEquals(1000L, count("SELECT default_price_minor FROM treatment_plan_catalog_items WHERE id = ?", catalogItem))
     }
 
     // ---------- the doctor-side answers ----------

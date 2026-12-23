@@ -4,6 +4,8 @@ import com.shifa.appointments.domain.Appointment
 import com.shifa.auth.domain.User
 import com.shifa.clinics.application.InstallmentService
 import com.shifa.clinics.application.TreatmentPlanFinanceService
+import com.shifa.clinics.domain.InstallmentItem
+import com.shifa.clinics.domain.InstallmentPlan
 import com.shifa.clinics.domain.Clinic
 import com.shifa.clinics.domain.TreatmentPlan
 import com.shifa.clinics.domain.TreatmentPlanPayment
@@ -24,6 +26,7 @@ import com.shifa.shared.config.ClickProperties
 import com.shifa.shared.config.PaymentProperties
 import com.shifa.shared.config.StripeProperties
 import java.time.Instant
+import java.time.LocalDate
 import java.util.Optional
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -38,6 +41,7 @@ import org.mockito.ArgumentMatchers.anyString
 import org.mockito.Mockito.`when`
 import org.mockito.Mockito.clearInvocations
 import org.mockito.Mockito.mock
+import org.mockito.Mockito.mockingDetails
 import org.mockito.Mockito.never
 import org.mockito.Mockito.times
 import org.mockito.Mockito.verify
@@ -228,6 +232,25 @@ class PaymentServiceTest {
             verify(financeService).onlinePaymentRecorded(42L, 11L)
             verifyNoMoreInteractions(financeService)
         }
+    }
+
+    @Test
+    fun `an online plan payment pays only installments in its own currency`() {
+        val schedule = InstallmentPlan(treatmentPlan = plan, totalAmountMinor = 400_000, numInstallments = 2, startDate = LocalDate.now())
+        fun item(id: Long, amountMinor: Long, currency: String) = InstallmentItem(
+            id = id, installmentPlan = schedule, sequenceNumber = id.toInt(), dueDate = LocalDate.now(), amountMinor = amountMinor, currency = currency,
+        )
+        val pending = payment(kind = PaymentKind.TREATMENT_PLAN)
+        `when`(payments.findByExternalRef("ref")).thenReturn(pending)
+        `when`(payments.save(any(Payment::class.java) ?: pending)).thenAnswer { it.arguments[0] }
+        // The dollar installment is due first and would fit the 300 000 so'm payment.
+        `when`(installmentItems.findUnpaidByTreatmentPlan(42L, listOf(InstallmentItem.Status.PENDING, InstallmentItem.Status.OVERDUE)))
+            .thenReturn(listOf(item(1L, 100_000, "USD"), item(2L, 300_000, "uzs")))
+
+        service.markPaymentPaidByExternalRef("ref")
+
+        val paidIds = mockingDetails(installmentService).invocations.filter { it.method.name == "markInstallmentPaid" }.map { it.arguments[0] }
+        assertEquals(listOf(2L), paidIds)
     }
 
     @Test

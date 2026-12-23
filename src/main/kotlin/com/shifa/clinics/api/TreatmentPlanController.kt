@@ -43,6 +43,8 @@ import com.shifa.clinics.domain.TreatmentPlanLine
 import com.shifa.notifications.domain.Notification
 import com.shifa.shared.CodedStatusException
 import com.shifa.shared.ErrorCode
+import com.shifa.shared.api.MAX_AMOUNT_MINOR
+import com.shifa.shared.api.requireWithin
 import jakarta.validation.Valid
 import java.time.Instant
 import java.time.OffsetDateTime
@@ -250,6 +252,7 @@ class TreatmentPlanController(
             clinicAccess.assertCanViewDoctorCalendar(principal, d.id!!)
             d
         }
+        requireWithin(row.quantity * row.unitPriceMinor, MAX_AMOUNT_MINOR, "unitPriceMinor") // the line total, so plan sums cannot overflow
         val line = TreatmentPlanLine(
             plan = plan,
             catalogItem = catalog,
@@ -633,7 +636,7 @@ class TreatmentPlanController(
     fun patchCatalogItem(
         @AuthenticationPrincipal principal: Any,
         @PathVariable catalogItemId: Long,
-        @RequestBody body: PatchCatalogItemRequest,
+        @RequestBody @Valid body: PatchCatalogItemRequest,
     ): CatalogItemDto {
         val item = catalogRepo.findById(catalogItemId).orElseThrow {
             ResponseStatusException(HttpStatus.NOT_FOUND, "Catalog item not found")
@@ -1153,7 +1156,7 @@ class TreatmentPlanController(
     fun replaceLines(
         @AuthenticationPrincipal principal: Any,
         @PathVariable planId: Long,
-        @RequestBody body: List<LineReq>,
+        @RequestBody @Valid body: List<LineReq>,
     ): TreatmentPlanSummaryDto {
         val plan = plans.findById(planId).orElseThrow {
             ResponseStatusException(HttpStatus.NOT_FOUND, "Plan not found")

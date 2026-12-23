@@ -13,6 +13,10 @@ import com.shifa.clinics.infrastructure.TreatmentPlanLineRepository
 import com.shifa.clinics.infrastructure.TreatmentPlanRepository
 import com.shifa.doctors.domain.DoctorProfile
 import com.shifa.patients.domain.PatientProfile
+import com.shifa.shared.api.MAX_AMOUNT_MINOR
+import com.shifa.shared.api.MAX_LINE_QUANTITY
+import com.shifa.shared.api.requireWithin
+import java.math.BigDecimal
 import org.springframework.http.HttpStatus
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -77,8 +81,9 @@ class VisitChargeService(
             if (catalog.clinic.id != clinicId) {
                 throw ResponseStatusException(HttpStatus.BAD_REQUEST, "Catalog item does not belong to this clinic")
             }
-            val qty = spec.quantity.coerceAtLeast(1)
-            val price = spec.unitPriceMinor ?: catalog.defaultPriceMinor
+            val qty = requireWithin(spec.quantity.toLong(), MAX_LINE_QUANTITY, "quantity").toInt().coerceAtLeast(1)
+            val price = requireWithin(spec.unitPriceMinor ?: catalog.defaultPriceMinor, MAX_AMOUNT_MINOR, "unitPriceMinor")
+            requireWithin(qty * price, MAX_AMOUNT_MINOR, "unitPriceMinor") // the line total, so plan sums cannot overflow
             val line = TreatmentPlanLine(
                 plan = visitPlan,
                 catalogItem = catalog,
@@ -146,8 +151,9 @@ class VisitChargeService(
             val list = value as? List<*> ?: continue
             for (row in list) {
                 val m = row as? Map<*, *> ?: continue
-                val amount = (m["amountMinor"] as? Number)?.toLong() ?: 0L
-                if (amount <= 0L) continue
+                // Exact whole minor units only (no wrap of a huge number, no cut fraction); a row outside the bound is left out.
+                val amount = (m["amountMinor"] as? Number)?.let { runCatching { BigDecimal(it.toString()).longValueExact() }.getOrNull() } ?: 0L
+                if (amount <= 0L || amount > MAX_AMOUNT_MINOR) continue
                 val title = m["title"]?.toString()?.trim().orEmpty().ifEmpty { "Service" }
                 val currency = m["currency"]?.toString()?.trim().orEmpty().ifEmpty { "UZS" }
                 val catalogItemId = (m["catalogItemId"] as? Number)?.toLong()

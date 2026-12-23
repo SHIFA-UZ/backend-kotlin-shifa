@@ -6,6 +6,8 @@ import com.shifa.doctors.domain.DoctorService
 import com.shifa.doctors.domain.DoctorServiceGroup
 import com.shifa.doctors.domain.DoctorServicePrice
 import com.shifa.doctors.domain.ServicePaymentType
+import com.shifa.shared.api.MAX_AMOUNT_MINOR
+import com.shifa.shared.api.requireWithin
 import com.shifa.shared.security.DoctorPrincipal
 import java.time.Instant
 import org.springframework.http.HttpStatus
@@ -141,6 +143,7 @@ class DoctorServiceController(
     }
 
     private fun validateUpsert(body: UpsertServiceRequest, doctorId: Long) {
+        body.prices.forEach { requireWithin(it.amountMinor, MAX_AMOUNT_MINOR, "amountMinor") }
         if (body.isFreeConsultation && body.paymentType?.equals("PAY_LATER", ignoreCase = true) == true) {
             throw ResponseStatusException(HttpStatus.BAD_REQUEST, "A free consultation cannot be pay-later")
         }

@@ -1,7 +1,10 @@
 package com.shifa.doctors.api.dto
 
 import com.shifa.doctors.domain.DoctorStartTab
+import com.shifa.shared.api.MAX_AMOUNT_MINOR
 import jakarta.validation.constraints.Email
+import jakarta.validation.constraints.Max
+import jakarta.validation.constraints.Min
 import jakarta.validation.constraints.NotBlank
 
 data class ProfileDto(
@@ -34,7 +37,7 @@ data class ProfileDto(
     val locationStreetAddress: String?,
     /** IANA time zone id (e.g. Europe/Berlin). Used for scheduling and calendar. */
     val timeZone: String?,
-    val consultationPriceMinor: Long?,
+    @field:Min(0) @field:Max(MAX_AMOUNT_MINOR) val consultationPriceMinor: Long?,
     val consultationCurrency: String?,
     val smsRemindersAllowed: Boolean = false,
 )

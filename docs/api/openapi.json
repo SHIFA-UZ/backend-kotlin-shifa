@@ -4303,6 +4303,7 @@
           },
           "discountMinor": {
             "format": "int64",
+            "maximum": 1000000000000000,
             "minimum": 0,
             "type": "integer"
           },
@@ -4335,11 +4336,13 @@
           },
           "subtotalMinor": {
             "format": "int64",
+            "maximum": 1000000000000000,
             "minimum": 0,
             "type": "integer"
           },
           "taxMinor": {
             "format": "int64",
+            "maximum": 1000000000000000,
             "minimum": 0,
             "type": "integer"
           },
@@ -7953,6 +7956,7 @@
           },
           "discountMinor": {
             "format": "int64",
+            "maximum": 1000000000000000,
             "minimum": 0,
             "type": "integer"
           },
@@ -7971,6 +7975,7 @@
           },
           "quantity": {
             "format": "int32",
+            "maximum": 1000,
             "minimum": 1,
             "type": "integer"
           },
@@ -8003,6 +8008,7 @@
           },
           "unitPriceMinor": {
             "format": "int64",
+            "maximum": 1000000000000000,
             "minimum": 0,
             "type": "integer"
           }
@@ -9426,6 +9432,7 @@
           },
           "defaultPriceMinor": {
             "format": "int64",
+            "maximum": 1000000000000000,
             "minimum": 0,
             "type": [
               "integer",
@@ -11617,6 +11624,8 @@
         "properties": {
           "amountMinor": {
             "format": "int64",
+            "maximum": 1000000000000000,
+            "minimum": 0,
             "type": "integer"
           },
           "currency": {
@@ -11690,6 +11699,8 @@
           },
           "consultationPriceMinor": {
             "format": "int64",
+            "maximum": 1000000000000000,
+            "minimum": 0,
             "type": [
               "integer",
               "null"
@@ -13975,6 +13986,7 @@
           },
           "defaultPriceMinor": {
             "format": "int64",
+            "maximum": 1000000000000000,
             "minimum": 0,
             "type": "integer"
           },
@@ -14410,10 +14422,14 @@
           },
           "quantity": {
             "format": "int32",
+            "maximum": 1000,
+            "minimum": 0,
             "type": "integer"
           },
           "unitPriceMinor": {
             "format": "int64",
+            "maximum": 1000000000000000,
+            "minimum": 0,
             "type": [
               "integer",
               "null"
@@ -14434,10 +14450,14 @@
           },
           "quantity": {
             "format": "int32",
+            "maximum": 1000,
+            "minimum": 0,
             "type": "integer"
           },
           "unitPriceMinor": {
             "format": "int64",
+            "maximum": 1000000000000000,
+            "minimum": 0,
             "type": [
               "integer",
               "null"

@@ -19,6 +19,10 @@ import org.springframework.scheduling.annotation.Scheduled
 import org.springframework.security.core.context.SecurityContextHolder
 import org.springframework.security.core.userdetails.UserDetails
 import org.springframework.stereotype.Component
+import org.springframework.transaction.TransactionExecution
+import org.springframework.transaction.TransactionExecutionListener
+import org.springframework.web.context.request.RequestAttributes
+import org.springframework.web.context.request.RequestContextHolder
 import org.springframework.web.filter.OncePerRequestFilter
 import org.springframework.web.util.ContentCachingResponseWrapper
 import org.springframework.web.util.UriUtils
@@ -33,9 +37,11 @@ import java.util.Enumeration
 /**
  * `Idempotency-Key` on the POSTs that record money (BE-13): the first 2xx answer for a key is stored per account for
  * 24 h and replayed byte for byte to a retry (with `Idempotent-Replayed: true`), so a retry after a timeout never
- * records a payment or a charge twice. Without the header nothing changes. Non-2xx answers are not stored (the retry
- * runs again). Same key with another path or body: 409 `IDEMPOTENCY_KEY_REUSED`; while the first call still runs:
- * 409 `IDEMPOTENCY_IN_PROGRESS`; a malformed key: 400 `IDEMPOTENCY_KEY_INVALID`.
+ * records a payment or a charge twice. Without the header nothing changes. Non-2xx answers are not stored: the retry
+ * runs again, unless a read-write transaction committed during the call (the key then stays claimed, and the retry gets
+ * 409 `IDEMPOTENCY_IN_PROGRESS` instead of recording the money twice). Same key with another path or body: 409
+ * `IDEMPOTENCY_KEY_REUSED`; while the first call still runs: 409 `IDEMPOTENCY_IN_PROGRESS`; a malformed key: 400
+ * `IDEMPOTENCY_KEY_INVALID`.
  *
  * Runs after the security chain (order 0 > -100), so only authenticated, authorised calls reach it. A replay skips the
  * controller's clinic and patient checks: it only hands the same account the answer it already got, within 24 h.
@@ -73,15 +79,17 @@ class IdempotencyFilter(
             return
         }
         val wrapped = ContentCachingResponseWrapper(response)
-        // Once the call answered 2xx its write is committed: the key is never released after that, even if storing
-        // the answer fails, so a retry gets IDEMPOTENCY_IN_PROGRESS instead of recording the money twice.
+        // A 2xx answer, or any commit during the call (marked by [CommitMarker]), means a write may be stored: the key
+        // is never released then, even if storing the answer fails, so a retry gets IDEMPOTENCY_IN_PROGRESS instead of
+        // recording the money twice. A mark from before this filter does not count.
+        request.removeAttribute(COMMITTED_ATTRIBUTE)
         var succeeded = false
         try {
             chain.doFilter(CachedBodyRequest(request, body), wrapped)
             succeeded = wrapped.status in 200..299
             if (succeeded) store.complete(account, key, wrapped.status, wrapped.contentType, wrapped.contentAsByteArray)
         } finally {
-            if (!succeeded) store.release(account, key)
+            if (!succeeded && request.getAttribute(COMMITTED_ATTRIBUTE) != true) store.release(account, key)
             wrapped.copyBodyToResponse()
         }
     }
@@ -134,6 +142,7 @@ class IdempotencyFilter(
     companion object {
         const val HEADER = "Idempotency-Key"
         const val REPLAYED_HEADER = "Idempotent-Replayed"
+        const val COMMITTED_ATTRIBUTE = "com.shifa.idempotency.committed"
         private val WELL_FORMED = Regex("[A-Za-z0-9_-]{8,128}")
 
         /**
@@ -212,6 +221,20 @@ class IdempotencyStore(private val jdbc: JdbcTemplate) {
     @SchedulerLock(name = "idempotency-key-cleanup", lockAtLeastFor = "PT20S")
     fun cleanupExpired() {
         jdbc.update("DELETE FROM idempotency_keys WHERE created_at < now() - interval '24 hours'")
+    }
+}
+
+/**
+ * Marks the current request once a read-write transaction committed on its thread. Boot adds every
+ * [TransactionExecutionListener] bean to its JPA transaction manager. A failed commit marks too: its outcome may be
+ * unknown, and a kept key costs only a 409 on the retry.
+ */
+@Component
+class CommitMarker : TransactionExecutionListener {
+    override fun afterCommit(transaction: TransactionExecution, commitFailure: Throwable?) {
+        if (transaction.isReadOnly) return
+        RequestContextHolder.getRequestAttributes()
+            ?.setAttribute(IdempotencyFilter.COMMITTED_ATTRIBUTE, true, RequestAttributes.SCOPE_REQUEST)
     }
 }
 

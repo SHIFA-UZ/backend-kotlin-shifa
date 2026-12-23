@@ -448,9 +448,10 @@ class PaymentService(
             onlinePaymentId = payment.id,
         )
 
+        // Money pays only installments in its own currency (never summed across currencies).
         val selectedInstallment = payment.installmentItem
         if (selectedInstallment != null) {
-            if (selectedInstallment.status != InstallmentItem.Status.PAID) {
+            if (selectedInstallment.status != InstallmentItem.Status.PAID && selectedInstallment.currency.equals(payment.currency, ignoreCase = true)) {
                 installmentService.markInstallmentPaid(selectedInstallment.id, ledger)
             }
         } else {
@@ -459,7 +460,7 @@ class PaymentService(
             val unpaid = installmentItems.findUnpaidByTreatmentPlan(
                 plan.id,
                 listOf(InstallmentItem.Status.PENDING, InstallmentItem.Status.OVERDUE),
-            )
+            ).filter { it.currency.equals(payment.currency, ignoreCase = true) }
             for (item in unpaid) {
                 if (remaining <= 0L) break
                 if (item.amountMinor <= remaining) {

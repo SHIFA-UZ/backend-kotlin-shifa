@@ -5,6 +5,7 @@ import com.shifa.clinics.domain.TreatmentPlan
 import com.shifa.clinics.domain.TreatmentPlanLine
 import com.shifa.clinics.domain.TreatmentPlanPayment
 import com.shifa.shared.api.MAX_AMOUNT_MINOR
+import com.shifa.shared.api.MAX_LINE_QUANTITY
 import com.shifa.shared.api.WholeMinorUnits
 import jakarta.validation.Valid
 import jakarta.validation.constraints.Max
@@ -65,7 +66,7 @@ data class UpsertCatalogItemRequest(
     @field:NotNull val clinicId: Long,
     val code: String?,
     @field:NotBlank val title: String,
-    @field:Min(0) val defaultPriceMinor: Long,
+    @field:Min(0) @field:Max(MAX_AMOUNT_MINOR) val defaultPriceMinor: Long,
     val currency: String = "UZS",
     val active: Boolean = true,
     val sortOrder: Int = 0,
@@ -76,7 +77,7 @@ data class UpsertCatalogItemRequest(
 data class PatchCatalogItemRequest(
     val code: String? = null,
     val title: String? = null,
-    @field:Min(0) val defaultPriceMinor: Long? = null,
+    @field:Min(0) @field:Max(MAX_AMOUNT_MINOR) val defaultPriceMinor: Long? = null,
     val currency: String? = null,
     val active: Boolean? = null,
     val sortOrder: Int? = null,
@@ -156,7 +157,7 @@ data class FulfillPlanRequest(val lineIds: List<Long>)
 
 data class AppendLinesRequest(
     val appointmentId: Long? = null,
-    val lines: List<LineReq>,
+    @field:Valid val lines: List<LineReq>,
 )
 
 /** One appointment linked to a comprehensive treatment plan (past, upcoming, or cancelled). */
@@ -181,9 +182,9 @@ data class PlanVisitDto(
 data class LineReq(
     val catalogItemId: Long?,
     @field:NotBlank val title: String,
-    @field:Min(1) val quantity: Int,
-    @field:Min(0) val unitPriceMinor: Long,
-    @field:Min(0) val discountMinor: Long = 0,
+    @field:Min(1) @field:Max(MAX_LINE_QUANTITY) val quantity: Int,
+    @field:Min(0) @field:Max(MAX_AMOUNT_MINOR) val unitPriceMinor: Long,
+    @field:Min(0) @field:Max(MAX_AMOUNT_MINOR) val discountMinor: Long = 0,
     val currency: String = "UZS",
     val sortOrder: Int = 0,
     val linkedAppointmentId: Long? = null,
