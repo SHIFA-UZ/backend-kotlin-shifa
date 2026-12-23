@@ -59,7 +59,7 @@ class PaymentReceiptRecordServiceTest {
                 ClinicPaymentReceipt(900L + savedRows.size, row.payment, row.filePath, row.contentType, row.sizeBytes, row.uploadedByUser)
                     .also { savedRows += it }
             }
-            "findByPayment_IdIn" -> savedRows.filter { it.payment.id in (inv.arguments[0] as Collection<*>) }
+            "existsByPayment_IdAndFilePath" -> savedRows.any { it.payment.id == inv.arguments[0] && it.filePath == inv.arguments[1] }
             else -> RETURNS_DEFAULTS.answer(inv)
         }
     }

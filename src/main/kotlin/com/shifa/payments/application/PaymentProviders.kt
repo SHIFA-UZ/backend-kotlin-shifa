@@ -7,14 +7,9 @@ data class PaymentProviderInfo(
 )
 
 object PaymentProviders {
-    // PAYME is in the gateway enum; no Payme connection exists.
-    private val KNOWN = listOf(
-        PaymentProviderInfo("CLICK", "Click"),
-        PaymentProviderInfo("STRIPE", "Stripe"),
-        PaymentProviderInfo("PAYME", "Payme"),
-    ).associateBy { it.code }
-
-    /** Never fails: a provider that was switched off or is unknown stays readable on old payments. */
-    fun of(code: String): PaymentProviderInfo =
-        KNOWN[code] ?: PaymentProviderInfo(code, code.lowercase().replaceFirstChar { it.uppercase() })
+    /**
+     * Never fails: a provider that was switched off or is unknown stays readable on old payments. The name is the code
+     * in title case (Click, Stripe, Payme); add a table here when a brand's name is not that.
+     */
+    fun of(code: String) = PaymentProviderInfo(code, code.lowercase().replaceFirstChar { it.uppercase() })
 }

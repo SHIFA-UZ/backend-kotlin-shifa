@@ -22,7 +22,7 @@ class ClinicVisits(
     @Transactional(readOnly = true)
     fun clinicIdsOf(appointments: Collection<Appointment>): Map<Long, Long> {
         val byUser = membershipsOf(appointments)
-        val now = now()
+        val now = OffsetDateTime.now(clock)
         return appointments.mapNotNull { a ->
             val clinicId = a.doctor.practiceClinic?.id ?: return@mapNotNull null
             if (AppointmentPaymentRules.isClinicVisit(a, clinicId, byUser[userIdOf(a)].orEmpty(), now)) a.id to clinicId else null
@@ -36,6 +36,4 @@ class ClinicVisits(
     }
 
     private fun userIdOf(appointment: Appointment): Long = appointment.doctor.user.id
-
-    private fun now(): OffsetDateTime = OffsetDateTime.now(clock)
 }

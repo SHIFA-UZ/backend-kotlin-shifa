@@ -58,11 +58,11 @@ class PaymentReceiptRecordService(
 
     /**
      * True when no receipt row of the payment names [storageKey]. After a failed [attach] the file is deleted only then:
-     * a commit whose answer was lost may have written the row. A payment has a handful of receipts at most.
+     * a commit whose answer was lost may have written the row.
      */
     @Transactional(readOnly = true)
     fun fileUnrecorded(paymentId: Long, storageKey: String): Boolean =
-        receiptsRepo.findByPayment_IdIn(listOf(paymentId)).none { it.filePath == storageKey }
+        !receiptsRepo.existsByPayment_IdAndFilePath(paymentId, storageKey)
 
     /** G1, G2, G3 of the shared gates. */
     private fun assertAccess(principal: Any, clinicId: Long): User {

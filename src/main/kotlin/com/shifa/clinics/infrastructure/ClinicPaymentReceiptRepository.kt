@@ -11,8 +11,7 @@ interface ClinicPaymentReceiptRepository : JpaRepository<ClinicPaymentReceipt, L
     @EntityGraph(attributePaths = ["payment"])
     fun findFirstByPayment_IdOrderByIdDesc(paymentId: Long): ClinicPaymentReceipt?
 
-    @EntityGraph(attributePaths = ["payment"])
-    fun findByPayment_IdIn(paymentIds: Collection<Long>): List<ClinicPaymentReceipt>
+    fun existsByPayment_IdAndFilePath(paymentId: Long, filePath: String): Boolean
 
     /** The payments among [paymentIds] that have at least one receipt (ids only, one each). */
     @Query("SELECT DISTINCT r.payment.id FROM ClinicPaymentReceipt r WHERE r.payment.id IN :paymentIds")
