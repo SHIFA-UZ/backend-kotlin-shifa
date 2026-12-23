@@ -3551,6 +3551,7 @@
           },
           "totalAmountMinor": {
             "format": "int64",
+            "maximum": 1000000000000000,
             "type": [
               "integer",
               "null"
@@ -3671,6 +3672,7 @@
         "properties": {
           "amountMinor": {
             "format": "int64",
+            "maximum": 1000000000000000,
             "minimum": 1,
             "type": [
               "integer",
@@ -4393,6 +4395,7 @@
           },
           "totalAmountMinor": {
             "format": "int64",
+            "maximum": 1000000000000000,
             "minimum": 1,
             "type": "integer"
           },
@@ -7511,6 +7514,7 @@
         "properties": {
           "amountMinor": {
             "format": "int64",
+            "maximum": 1000000000000000,
             "minimum": 1,
             "type": "integer"
           },
@@ -11261,6 +11265,7 @@
           },
           "amountMinor": {
             "format": "int64",
+            "maximum": 1000000000000000,
             "minimum": 1,
             "type": "integer"
           },
@@ -11946,6 +11951,7 @@
           },
           "amountMinor": {
             "format": "int64",
+            "maximum": 1000000000000000,
             "minimum": 1,
             "type": "integer"
           },
@@ -12001,6 +12007,7 @@
         "properties": {
           "amountMinor": {
             "format": "int64",
+            "maximum": 1000000000000000,
             "minimum": 1,
             "type": [
               "integer",

@@ -1,7 +1,9 @@
 package com.shifa.clinics.api.dto
 
 import com.shifa.clinics.domain.TreatmentPlanPayment
+import com.shifa.shared.api.MAX_AMOUNT_MINOR
 import com.shifa.shared.api.WholeMinorUnits
+import jakarta.validation.constraints.Max
 import jakarta.validation.constraints.Min
 import jakarta.validation.constraints.NotNull
 import jakarta.validation.constraints.Size
@@ -10,7 +12,7 @@ import tools.jackson.databind.annotation.JsonDeserialize
 /** `POST /api/clinics/{clinicId}/finance/appointments/{appointmentId}/confirm-payment` (BE-W6). */
 data class ConfirmAppointmentPaymentRequest(
     /** The money really received, minor units. */
-    @field:NotNull @field:Min(1) @JsonDeserialize(using = WholeMinorUnits::class) val amountMinor: Long?,
+    @field:NotNull @field:Min(1) @field:Max(MAX_AMOUNT_MINOR) @JsonDeserialize(using = WholeMinorUnits::class) val amountMinor: Long?,
     /** CASH, CARD_EXTERNAL or TRANSFER. */
     @field:NotNull val method: TreatmentPlanPayment.PaymentMethod?,
     /** When sent, must be the visit's currency (case ignored). */

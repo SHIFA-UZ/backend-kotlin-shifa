@@ -747,10 +747,9 @@ class ClinicFinanceController(
     ): InstallmentPlanDto {
         val log = org.slf4j.LoggerFactory.getLogger(ClinicFinanceController::class.java)
         log.info(
-            "installment-plans POST clinicId={} planId={} total={} rows={} freq={}",
+            "installment-plans POST clinicId={} planId={} rows={} freq={}",
             clinicId,
             req.treatmentPlanId,
-            req.totalAmountMinor,
             req.scheduleItems?.size,
             req.frequency,
         )
@@ -870,7 +869,7 @@ class ClinicFinanceController(
             )
             val savedNotif = notificationService.save(notif)
             patient.fcmToken?.let {
-                notificationService.sendPatientNotification(
+                notificationService.sendPatientNotificationAfterCommit(
                     it,
                     savedNotif,
                     mapOf("route" to "/bookings/treatment-plan/${tp.id}"),

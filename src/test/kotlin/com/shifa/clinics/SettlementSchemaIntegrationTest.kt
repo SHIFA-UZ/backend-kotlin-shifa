@@ -324,8 +324,8 @@ class SettlementSchemaIntegrationTest {
             assertEquals("receipt-PAY-${number("treatment_plan_payments", paymentId)}.png", info.fileName)
             assertEquals("image/png", info.contentType)
             assertEquals(20L, info.sizeBytes)
-            assertEquals(mapOf(paymentId to info), receipts.latestFor(listOf(paymentId)))
-            assertEquals(emptyMap<Long, Any>(), receipts.latestFor(emptyList()))
+            assertEquals(setOf(paymentId), receipts.withReceipt(listOf(paymentId, deskRow(newPlan()))))
+            assertEquals(emptySet<Long>(), receipts.withReceipt(emptyList()))
         }
     }
 

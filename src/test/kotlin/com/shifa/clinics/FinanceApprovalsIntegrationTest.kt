@@ -28,6 +28,7 @@ import com.shifa.doctors.domain.DoctorProfile
 import com.shifa.payments.application.AppointmentPaymentSettlement
 import com.shifa.shared.CodedStatusException
 import com.shifa.shared.ErrorCode
+import com.shifa.shared.api.MAX_AMOUNT_MINOR
 import com.shifa.shared.security.JwtService
 import com.shifa.shared.security.PatientPrincipal
 import com.shifa.shared.security.PrincipalResolverService
@@ -404,6 +405,70 @@ class FinanceApprovalsIntegrationTest {
         assertEquals(1L, settlements(v))
     }
 
+    /** A desk payment of 5,000 on [plan] through the filter chain, with [key] and [accept]. */
+    private fun deskPayment(auth: String, path: String, plan: Long?, key: String, accept: String = "application/json"): MockHttpServletResponse {
+        val target = plan?.let { """"treatmentPlanId":$it,""" }.orEmpty()
+        return mockMvc.perform(
+            post(path).header("Authorization", auth).header("Idempotency-Key", key).accept(accept)
+                .contentType(MediaType.APPLICATION_JSON).content("""{$target"amountMinor":5000,"currency":"UZS","method":"CASH","memo":null}"""),
+        ).andReturn().response
+    }
+
+    @Test
+    fun `a money write whose answer cannot be JSON is refused before it records anything`() = rolledBack {
+        val plan = planWithLine()
+        val auth = bearer(OWNER)
+        val key = UUID.randomUUID().toString()
+        val path = "/api/clinics/${seedClinic()}/finance/payments"
+        assertEquals(406, deskPayment(auth, path, plan, key, accept = "image/png").status)
+        assertEquals(0L, planPaid(plan))
+        val first = deskPayment(auth, path, plan, key)
+        assertEquals(200, first.status, first.contentAsString)
+        assertEquals("true", deskPayment(auth, path, plan, key, accept = "*/*").getHeader("Idempotent-Replayed"))
+        assertEquals(5_000L, planPaid(plan))
+    }
+
+    @Test
+    fun `a JSON answer asked for in another charset or a vendor type is answered once`() = rolledBack {
+        val plan = planWithLine()
+        val auth = bearer(OWNER)
+        val path = "/api/clinics/${seedClinic()}/finance/payments"
+        for (accept in listOf("application/json;charset=ISO-8859-1", "application/vnd.shifa+json")) {
+            val key = UUID.randomUUID().toString()
+            val first = deskPayment(auth, path, plan, key, accept)
+            assertEquals(200, first.status, first.contentAsString)
+            assertEquals("true", deskPayment(auth, path, plan, key).getHeader("Idempotent-Replayed"))
+        }
+        assertEquals(10_000L, planPaid(plan))
+    }
+
+    @Test
+    fun `an encoded path segment is covered by the key`() = rolledBack {
+        val plan = planWithLine()
+        val auth = bearer(OWNER)
+        val key = UUID.randomUUID().toString()
+        repeat(2) {
+            val response = mockMvc.perform(
+                post(java.net.URI.create("/api/treatment-plans/$plan/%70ayments")).header("Authorization", auth).header("Idempotency-Key", key)
+                    .contentType(MediaType.APPLICATION_JSON).content("""{"amountMinor":5000,"currency":"UZS","method":"CASH","memo":null}"""),
+            ).andReturn().response
+            assertEquals(200, response.status, response.contentAsString)
+        }
+        assertEquals(5_000L, planPaid(plan))
+    }
+
+    @Test
+    fun `a plan id written with a plus sign is covered by the key`() = rolledBack {
+        val plan = planWithLine()
+        val auth = bearer(OWNER)
+        val key = UUID.randomUUID().toString()
+        repeat(2) {
+            val response = deskPayment(auth, "/api/treatment-plans/+$plan/payments", null, key)
+            assertEquals(200, response.status, response.contentAsString)
+        }
+        assertEquals(5_000L, planPaid(plan))
+    }
+
     @Test
     fun `confirm without a key is refused`() = rolledBack {
         val v = visit(doctorId(OWNER))
@@ -639,6 +704,58 @@ class FinanceApprovalsIntegrationTest {
         assertEquals(400, e.statusCode.value())
         assertEquals("Already paid", e.reason)
         assertEquals(1L, count("SELECT count(*) FROM treatment_plan_payments WHERE plan_id = ?", plan))
+    }
+
+    @Test
+    fun `an instalment saved with a currency that is not a code is refused`() = rolledBack {
+        val w = World("instalment-currency")
+        val plan = visitPlan(w.id)
+        val schedule = jdbc.queryForObject(
+            """INSERT INTO installment_plans (treatment_plan_id, total_amount_minor, currency, num_installments, start_date)
+               VALUES (?, 100000, 'US', 2, current_date) RETURNING id""",
+            Long::class.java, plan,
+        )
+        val item = jdbc.queryForObject(
+            """INSERT INTO installment_items (installment_plan_id, sequence_number, due_date, amount_minor, currency)
+               VALUES (?, 1, current_date, 50000, 'US') RETURNING id""",
+            Long::class.java, schedule,
+        )!!
+        val e = assertThrows<ResponseStatusException> {
+            deskPayments.recordInstallment(w.principal, w.id, item, TreatmentPlanPayment.PaymentMethod.CASH, null)
+        }
+        assertEquals(400, e.statusCode.value())
+        assertEquals("Currency must be a three-letter code", e.reason)
+        assertEquals(0L, count("SELECT count(*) FROM treatment_plan_payments WHERE plan_id = ?", plan))
+    }
+
+    @Test
+    fun `schedule rows are validated as whole amounts within the bound`() = rolledBack {
+        val plan = planWithLine()
+        fun schedule(first: String, second: String) = moneyCall(
+            "/api/clinics/${seedClinic()}/finance/installment-plans",
+            """{"treatmentPlanId":$plan,"totalAmountMinor":1,"startDate":"2027-01-10","notes":null,
+               "scheduleItems":[{"dueDate":"2027-01-10","amountMinor":$first},{"dueDate":"2027-02-10","amountMinor":$second}]}""",
+        )
+        val unbounded = schedule("${MAX_AMOUNT_MINOR + 1}", "1")
+        assertEquals(400, unbounded.status, unbounded.contentAsString)
+        assertEquals("VALIDATION", unbounded.json("$.code"))
+        assertTrue("scheduleItems[0].amountMinor" in unbounded.contentAsString, unbounded.contentAsString) // the row's own bound
+        assertMalformed(schedule("0.5", "0.5"))
+        assertEquals(0L, count("SELECT count(*) FROM installment_plans WHERE treatment_plan_id = ?", plan))
+    }
+
+    @Test
+    fun `a schedule that does not add up is refused without the amounts in the message`() = rolledBack {
+        val plan = planWithLine()
+        val response = moneyCall(
+            "/api/clinics/${seedClinic()}/finance/installment-plans",
+            """{"treatmentPlanId":$plan,"totalAmountMinor":100000,"startDate":"2027-01-10","notes":null,
+               "scheduleItems":[{"dueDate":"2027-01-10","amountMinor":30000},{"dueDate":"2027-02-10","amountMinor":30000}]}""",
+        )
+        assertEquals(400, response.status, response.contentAsString)
+        val message = response.json("$.message") as String
+        assertTrue("do not add up" in message, message)
+        assertFalse(message.any { it.isDigit() }, message)
     }
 
     // ---------- refusals and amounts ----------
@@ -898,6 +1015,24 @@ class FinanceApprovalsIntegrationTest {
         val ok = compose("5000.0")
         assertEquals(200, ok.status, ok.contentAsString)
         assertEquals(5_000L, composedPaid())
+    }
+
+    @Test
+    fun `an amount above the shared upper bound is refused`() = rolledBack {
+        val over = MAX_AMOUNT_MINOR + 1
+        val v = visit(doctorId(OWNER))
+        val confirm = moneyCall("/api/clinics/${seedClinic()}/finance/appointments/$v/confirm-payment", """{"amountMinor":$over,"method":"CASH"}""")
+        assertEquals(400, confirm.status, confirm.contentAsString)
+        assertEquals("VALIDATION", confirm.json("$.code"))
+        assertEquals(0L, settlements(v))
+        val plan = planWithLine()
+        val desk = moneyCall(
+            "/api/clinics/${seedClinic()}/finance/payments",
+            """{"treatmentPlanId":$plan,"amountMinor":$over,"method":"CASH","memo":null}""",
+        )
+        assertEquals(400, desk.status, desk.contentAsString)
+        assertEquals("VALIDATION", desk.json("$.code"))
+        assertEquals(0L, planPaid(plan))
     }
 
     // ---------- the doctor-side answers ----------

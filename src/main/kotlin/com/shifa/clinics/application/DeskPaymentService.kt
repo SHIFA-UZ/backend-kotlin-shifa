@@ -71,8 +71,7 @@ class DeskPaymentService(
     @Transactional
     fun record(command: DeskPaymentCommand): TreatmentPlanPayment {
         require(command.amountMinor >= 1) { "Amount must be above 0" }
-        val currency = normalized(command.currency)
-        if (!CURRENCY_CODE.matches(currency)) badRequest("Currency must be a three-letter code")
+        val currency = currencyCode(command.currency)
         val plan = lockPlan(command.planId)
         val clinicId = plan.clinic.id
         val patientId = patientIdOf(plan)
@@ -155,7 +154,7 @@ class DeskPaymentService(
             else -> Unit
         }
         if (item.amountMinor < 0) badRequest("Installment amount must not be negative") // a 0 item stays collectable, as before
-        val currency = normalized(item.currency)
+        val currency = currencyCode(item.currency) // a schedule may have been saved with any text
         assertPlanCurrency(plan.id, currency)
 
         val payment = try {
@@ -205,6 +204,9 @@ class DeskPaymentService(
     }
 
     private fun normalized(currency: String) = currency.trim().uppercase()
+
+    private fun currencyCode(currency: String): String =
+        normalized(currency).also { if (!CURRENCY_CODE.matches(it)) badRequest("Currency must be a three-letter code") }
 
     private companion object {
         val CURRENCY_CODE = Regex("[A-Z]{3}")

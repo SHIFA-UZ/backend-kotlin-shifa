@@ -50,6 +50,8 @@ class PaymentServiceTest {
     private val appointments = mock(com.shifa.appointments.application.Appointments::class.java)
     private val patientProfiles = mock(com.shifa.patients.application.PatientProfiles::class.java)
     private val financeService = mock(TreatmentPlanFinanceService::class.java)
+    private val installmentItems = mock(com.shifa.clinics.application.InstallmentItems::class.java)
+    private val installmentService = mock(InstallmentService::class.java)
     private val stripeGateway = mock(StripeGateway::class.java)
     private val clickGateway = mock(ClickGateway::class.java)
     private val manualGateway = mock(ManualPaymentGateway::class.java)
@@ -62,9 +64,9 @@ class PaymentServiceTest {
         doctorBillingRepository = mock(DoctorBillingRepository::class.java),
         patientProfiles = patientProfiles,
         treatmentPlans = mock(com.shifa.clinics.application.TreatmentPlans::class.java),
-        installmentItems = mock(com.shifa.clinics.application.InstallmentItems::class.java),
+        installmentItems = installmentItems,
         financeService = financeService,
-        installmentService = mock(InstallmentService::class.java),
+        installmentService = installmentService,
         notificationService = mock(com.shifa.notifications.application.NotificationService::class.java),
         stripeGateway = stripeGateway,
         clickGateway = clickGateway,
@@ -223,8 +225,22 @@ class PaymentServiceTest {
                 linkedAppointment = null,
                 onlinePaymentId = 11L,
             )
+            verify(financeService).onlinePaymentRecorded(42L, 11L)
             verifyNoMoreInteractions(financeService)
         }
+    }
+
+    @Test
+    fun `a replayed plan payment that is already in the ledger allocates nothing again`() {
+        val paid = payment(kind = PaymentKind.TREATMENT_PLAN, status = PaymentStatus.PAID, gateway = PaymentGatewayCode.STRIPE)
+        `when`(payments.findByGatewayPaymentId("cs_1")).thenReturn(paid)
+        `when`(financeService.onlinePaymentRecorded(42L, 11L)).thenReturn(true)
+
+        service.markPaymentPaidByGatewayPaymentId("cs_1")
+
+        verifyNoInteractions(installmentItems, installmentService)
+        verify(financeService).onlinePaymentRecorded(42L, 11L)
+        verifyNoMoreInteractions(financeService)
     }
 
     @Test

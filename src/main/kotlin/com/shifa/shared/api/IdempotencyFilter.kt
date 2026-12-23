@@ -12,6 +12,8 @@ import net.javacrumbs.shedlock.spring.annotation.SchedulerLock
 import org.springframework.boot.web.servlet.FilterRegistrationBean
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
+import org.springframework.http.HttpHeaders
+import org.springframework.http.MediaType
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.scheduling.annotation.Scheduled
 import org.springframework.security.core.context.SecurityContextHolder
@@ -19,11 +21,14 @@ import org.springframework.security.core.userdetails.UserDetails
 import org.springframework.stereotype.Component
 import org.springframework.web.filter.OncePerRequestFilter
 import org.springframework.web.util.ContentCachingResponseWrapper
+import org.springframework.web.util.UriUtils
 import tools.jackson.databind.ObjectMapper
 import java.io.BufferedReader
 import java.io.ByteArrayInputStream
 import java.io.InputStreamReader
 import java.security.MessageDigest
+import java.util.Collections
+import java.util.Enumeration
 
 /**
  * `Idempotency-Key` on the POSTs that record money (BE-13): the first 2xx answer for a key is stored per account for
@@ -52,6 +57,13 @@ class IdempotencyFilter(
         }
         if (!WELL_FORMED.matches(key)) {
             writeError(response, "Idempotency-Key must be 8 to 128 letters, digits, '-' or '_'", ErrorCode.IDEMPOTENCY_KEY_INVALID, 400)
+            return
+        }
+        // Refused before the key is claimed: an answer that cannot be written after the money is committed would
+        // release the key, and the retry would record the money twice. What passes is answered as plain JSON
+        // (CachedBodyRequest), so Spring's negotiation cannot fail after the write either.
+        if (!acceptsJson(request.getHeaders(HttpHeaders.ACCEPT).toList().joinToString(","))) {
+            writeError(response, "Not acceptable", ErrorCode.BAD_REQUEST, 406)
             return
         }
         val body = request.inputStream.readAllBytes()
@@ -96,8 +108,15 @@ class IdempotencyFilter(
         response.writer.write(objectMapper.writeValueAsString(ErrorBodies.body(status, message, code)))
     }
 
-    /** The request with its body already read, so the controller can read it again. */
+    /** The request with its body already read, so the controller can read it again, and asking for plain JSON. */
     private class CachedBodyRequest(request: HttpServletRequest, private val body: ByteArray) : HttpServletRequestWrapper(request) {
+        override fun getHeader(name: String): String? =
+            if (name.equals(HttpHeaders.ACCEPT, ignoreCase = true)) MediaType.APPLICATION_JSON_VALUE else super.getHeader(name)
+
+        override fun getHeaders(name: String): Enumeration<String> =
+            if (name.equals(HttpHeaders.ACCEPT, ignoreCase = true)) Collections.enumeration(listOf(MediaType.APPLICATION_JSON_VALUE))
+            else super.getHeaders(name)
+
         override fun getInputStream(): ServletInputStream {
             val input = ByteArrayInputStream(body)
             return object : ServletInputStream() {
@@ -117,19 +136,34 @@ class IdempotencyFilter(
         const val REPLAYED_HEADER = "Idempotent-Replayed"
         private val WELL_FORMED = Regex("[A-Za-z0-9_-]{8,128}")
 
-        /** The POSTs that record a payment or a charge, plus the plan compose that may record one. */
+        /**
+         * The POSTs that record a payment or a charge, plus the plan compose that may record one. A path variable is
+         * any segment, not only digits: Spring binds `+8` (or `%2B8`) to 8, so a narrower pattern would let it pass.
+         * The path is matched decoded, as Spring matches it (`%70ayments` is `payments`).
+         */
         private val COVERED = listOf(
-            Regex("/api/treatment-plans/\\d+/payments"),
+            Regex("/api/treatment-plans/[^/]+/payments"),
             Regex("/api/treatment-plans/compose"),
-            Regex("/api/clinics/\\d+/finance/payments"),
-            Regex("/api/clinics/\\d+/finance/installment-items/\\d+/mark-paid"),
-            Regex("/api/clinics/\\d+/appointments/\\d+/visit-charges"),
-            Regex("/api/clinics/\\d+/finance/appointments/\\d+/confirm-payment"),
-            Regex("/api/clinics/\\d+/finance/appointments/\\d+/not-collected"),
-            Regex("/api/clinics/\\d+/finance/payment-history/[^/]+/refunds"),
+            Regex("/api/clinics/[^/]+/finance/payments"),
+            Regex("/api/clinics/[^/]+/finance/installment-items/[^/]+/mark-paid"),
+            Regex("/api/clinics/[^/]+/appointments/[^/]+/visit-charges"),
+            Regex("/api/clinics/[^/]+/finance/appointments/[^/]+/confirm-payment"),
+            Regex("/api/clinics/[^/]+/finance/appointments/[^/]+/not-collected"),
+            Regex("/api/clinics/[^/]+/finance/payment-history/[^/]+/refunds"),
         )
 
-        fun covers(path: String): Boolean = COVERED.any { it.matches(path) }
+        fun covers(path: String): Boolean {
+            val decoded = runCatching { UriUtils.decode(path, Charsets.UTF_8) }.getOrDefault(path)
+            return COVERED.any { it.matches(decoded) }
+        }
+
+        /** What Spring's JSON converter writes. */
+        private val JSON_TYPES = listOf(MediaType.APPLICATION_JSON, MediaType("application", "*+json"))
+
+        /** No header, or one that admits JSON. An unreadable header is refused too, as Spring would refuse it. */
+        private fun acceptsJson(accept: String): Boolean =
+            accept.isBlank() ||
+                runCatching { MediaType.parseMediaTypes(accept).any { range -> JSON_TYPES.any(range::isCompatibleWith) } }.getOrDefault(false)
 
         private fun sha256(bytes: ByteArray): String =
             MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }

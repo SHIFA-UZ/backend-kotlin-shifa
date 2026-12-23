@@ -50,7 +50,7 @@ class AppointmentPaymentConfirmController(private val confirmation: AppointmentP
         if (idempotencyKey.isNullOrBlank()) {
             throw CodedStatusException(HttpStatus.BAD_REQUEST, "Idempotency-Key header is required", ErrorCode.IDEMPOTENCY_KEY_INVALID)
         }
-        // A path the filter's pattern misses (e.g. "+8" as an id) would skip the key: refuse it instead.
+        // A path the filter's pattern misses would skip the key: refuse it instead.
         if (!IdempotencyFilter.covers(request.requestURI)) {
             throw CodedStatusException(HttpStatus.BAD_REQUEST, "Idempotency-Key is not accepted on this path form", ErrorCode.IDEMPOTENCY_KEY_INVALID)
         }

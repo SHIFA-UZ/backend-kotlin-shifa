@@ -4,8 +4,10 @@ import com.shifa.clinics.api.TreatmentPlanController.LineDetailDto
 import com.shifa.clinics.domain.TreatmentPlan
 import com.shifa.clinics.domain.TreatmentPlanLine
 import com.shifa.clinics.domain.TreatmentPlanPayment
+import com.shifa.shared.api.MAX_AMOUNT_MINOR
 import com.shifa.shared.api.WholeMinorUnits
 import jakarta.validation.Valid
+import jakarta.validation.constraints.Max
 import jakarta.validation.constraints.Min
 import jakarta.validation.constraints.NotBlank
 import jakarta.validation.constraints.NotNull
@@ -236,7 +238,7 @@ data class PatchPlanStatusRequest(val status: TreatmentPlan.Status)
 data class LinkAppointmentReq(val lineId: Long, val appointmentId: Long?)
 
 data class PaymentReq(
-    @field:Min(1) @JsonDeserialize(using = WholeMinorUnits::class) val amountMinor: Long,
+    @field:Min(1) @field:Max(MAX_AMOUNT_MINOR) @JsonDeserialize(using = WholeMinorUnits::class) val amountMinor: Long,
     val currency: String = "UZS",
     @field:NotNull val method: TreatmentPlanPayment.PaymentMethod,
     val memo: String?,
@@ -284,7 +286,7 @@ data class ComposePlanSlotReq(
  * [startDate]), else the outstanding amount itself is split. A mismatch is 400 `INSTALLMENTS_MISMATCH`.
  */
 data class ComposePlanInstallmentsReq(
-    val totalAmountMinor: Long? = null,
+    @field:Max(MAX_AMOUNT_MINOR) @JsonDeserialize(using = WholeMinorUnits::class) val totalAmountMinor: Long? = null,
     val currency: String = "UZS",
     @field:Min(2) val numInstallments: Int = 2,
     val frequency: String = "MONTHLY",

@@ -428,6 +428,8 @@ class PaymentService(
         if (payment.kind != PaymentKind.TREATMENT_PLAN) return
         if (payment.status != PaymentStatus.PAID) return
         val plan = payment.treatmentPlan ?: return
+        // A repeated delivery (gateway retry, admin webhook replay) must not allocate the money to installments again.
+        if (financeService.onlinePaymentRecorded(plan.id, payment.id)) return
 
         val ledgerMethod = if (payment.gateway == PaymentGatewayCode.STRIPE) {
             TreatmentPlanPayment.PaymentMethod.STRIPE

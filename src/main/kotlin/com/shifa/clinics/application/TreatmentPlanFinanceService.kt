@@ -95,6 +95,16 @@ class TreatmentPlanFinanceService(
         return plans.save(plan)
     }
 
+    /**
+     * True when the online payment [onlinePaymentId] already has its ledger row. Takes the plan's row lock first (held
+     * to the caller's commit), so two deliveries of one gateway success cannot both answer false.
+     */
+    @Transactional
+    fun onlinePaymentRecorded(planId: Long, onlinePaymentId: Long): Boolean {
+        plans.findByIdForUpdate(planId)
+        return paymentsRepo.findByOnlinePaymentId(onlinePaymentId) != null
+    }
+
     @Transactional
     fun recordPaymentAndSync(
         planId: Long,

@@ -215,7 +215,7 @@ class ApprovalsQueryService(
     private fun confirmedToday(clinic: Clinic, today: LocalDate): List<ConfirmedRow> {
         val since = today.atStartOfDay(AppointmentPaymentRules.zoneOf(clinic)).toOffsetDateTime()
         val rows = payments.findSettlementsByClinicSince(clinic.id, since).filter { it.paymentNumber != null && it.linkedAppointment != null }
-        val withReceipt = receipts.latestFor(rows.map { it.id }).keys
+        val withReceipt = receipts.withReceipt(rows.map { it.id })
         val names = rows.mapNotNull { it.recordedByUser }.distinctBy { it.id }.associate { it.id to actorNames.displayName(it) }
         return rows.map { p ->
             val a = requireNotNull(p.linkedAppointment)

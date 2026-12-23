@@ -61,12 +61,10 @@ class InstallmentService(
         }
 
         if (custom != null) {
-            val sum = custom.sumOf { it.amountMinor }
-            if (sum != request.totalAmountMinor) {
+            if (custom.sumOf { it.amountMinor } != request.totalAmountMinor) {
                 throw ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
-                    "Installment amounts sum to $sum but the plan total is " +
-                        "${request.totalAmountMinor}. Adjust the rows so they match exactly.",
+                    "Installment amounts do not add up to the plan total. Adjust the rows so they match exactly.",
                 )
             }
         }

@@ -11,6 +11,7 @@ import com.shifa.clinics.domain.TreatmentPlanPayment.PaymentMethod
 import com.shifa.patients.domain.PatientProfile
 import com.shifa.shared.CodedStatusException
 import com.shifa.shared.ErrorCode
+import com.shifa.shared.api.IdempotencyFilter
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -62,11 +63,13 @@ class AppointmentPaymentConfirmControllerTest {
     @Test
     fun `a missing key or a path the filter does not cover is refused before the use-case`() {
         val canonical = "/api/clinics/3/finance/appointments/8/confirm-payment"
-        for ((key, path) in listOf(null to canonical, " " to canonical, "key-12345678" to "/api/clinics/3/finance/appointments/+8/confirm-payment")) {
+        for ((key, path) in listOf(null to canonical, " " to canonical, "key-12345678" to "/api/clinics/3/finance/appointments/8/other")) {
             val e = refused(key, path)
             assertEquals(400, e.statusCode.value())
             assertEquals(ErrorCode.IDEMPOTENCY_KEY_INVALID, e.code)
         }
         assertTrue(mockingDetails(service).invocations.isEmpty())
+        // Spring binds "+8" to 8, so the filter covers that form too.
+        assertTrue(IdempotencyFilter.covers("/api/clinics/3/finance/appointments/+8/confirm-payment"))
     }
 }

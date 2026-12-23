@@ -21,7 +21,8 @@ class PaymentReceipts(
 
     fun latestFor(paymentId: Long): ReceiptInfo? = rows.latest(paymentId)?.info
 
-    fun latestFor(paymentIds: Collection<Long>): Map<Long, ReceiptInfo> = rows.latest(paymentIds).mapValues { it.value.info }
+    /** The ids among [paymentIds] that have a receipt. */
+    fun withReceipt(paymentIds: Collection<Long>): Set<Long> = rows.withReceipt(paymentIds)
 
     /** The newest receipt's bytes; null when there is no receipt or its file is gone. */
     fun open(paymentId: Long): Pair<ReceiptInfo, Resource>? {

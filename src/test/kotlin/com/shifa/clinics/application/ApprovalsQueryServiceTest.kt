@@ -54,10 +54,8 @@ class ApprovalsQueryServiceTest {
     }
     private var receiptFor: Long? = null
     private val receipts = mock(PaymentReceipts::class.java) { inv ->
-        if (inv.method.name == "latestFor" && inv.arguments[0] is Collection<*>) {
-            (inv.arguments[0] as Collection<*>).filter { it == receiptFor }.associate {
-                it as Long to ReceiptInfo(1L, it, "r.pdf", "application/pdf", 10L, OffsetDateTime.parse("2026-12-22T06:10:00Z"))
-            }
+        if (inv.method.name == "withReceipt") {
+            (inv.arguments[0] as Collection<*>).filter { it == receiptFor }.toSet()
         } else {
             RETURNS_DEFAULTS.answer(inv)
         }

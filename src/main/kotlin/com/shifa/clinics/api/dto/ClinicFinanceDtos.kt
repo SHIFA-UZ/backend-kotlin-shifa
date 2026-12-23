@@ -1,7 +1,10 @@
 package com.shifa.clinics.api.dto
 
 import com.shifa.clinics.domain.TreatmentPlanPayment
+import com.shifa.shared.api.MAX_AMOUNT_MINOR
 import com.shifa.shared.api.WholeMinorUnits
+import jakarta.validation.Valid
+import jakarta.validation.constraints.Max
 import jakarta.validation.constraints.Min
 import jakarta.validation.constraints.NotBlank
 import jakarta.validation.constraints.NotNull
@@ -80,7 +83,7 @@ data class PatchFinancialRecordRequest(
 
 data class RecordPaymentRequest(
     @field:NotNull val treatmentPlanId: Long,
-    @field:Min(1) @JsonDeserialize(using = WholeMinorUnits::class) val amountMinor: Long,
+    @field:Min(1) @field:Max(MAX_AMOUNT_MINOR) @JsonDeserialize(using = WholeMinorUnits::class) val amountMinor: Long,
     val currency: String = "UZS",
     @field:NotNull val method: TreatmentPlanPayment.PaymentMethod,
     val memo: String?,
@@ -120,18 +123,18 @@ data class PaymentHistoryDto(
 
 data class InstallmentItemSpecDto(
     @field:NotNull val dueDate: LocalDate,
-    @field:Min(1) val amountMinor: Long,
+    @field:Min(1) @field:Max(MAX_AMOUNT_MINOR) @JsonDeserialize(using = WholeMinorUnits::class) val amountMinor: Long,
 )
 
 data class CreateInstallmentRequest(
     @field:NotNull val treatmentPlanId: Long,
-    @field:Min(1) val totalAmountMinor: Long,
+    @field:Min(1) @field:Max(MAX_AMOUNT_MINOR) @JsonDeserialize(using = WholeMinorUnits::class) val totalAmountMinor: Long,
     val currency: String = "UZS",
     @field:Min(2) val numInstallments: Int = 2,
     val frequency: String = "MONTHLY",
     @field:NotNull val startDate: LocalDate,
     val notes: String?,
-    val scheduleItems: List<InstallmentItemSpecDto>? = null,
+    @field:Valid val scheduleItems: List<InstallmentItemSpecDto>? = null,
 )
 
 data class InstallmentPlanDto(

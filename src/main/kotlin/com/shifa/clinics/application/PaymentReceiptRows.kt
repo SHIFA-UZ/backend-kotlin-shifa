@@ -24,9 +24,8 @@ class PaymentReceiptRows(private val repo: ClinicPaymentReceiptRepository) {
     fun latest(paymentId: Long): StoredReceipt? = repo.findFirstByPayment_IdOrderByIdDesc(paymentId)?.let(::stored)
 
     @Transactional(readOnly = true)
-    fun latest(paymentIds: Collection<Long>): Map<Long, StoredReceipt> =
-        if (paymentIds.isEmpty()) emptyMap()
-        else repo.findByPayment_IdIn(paymentIds).groupBy { it.payment.id }.mapValues { (_, rows) -> stored(rows.maxBy { it.id }) }
+    fun withReceipt(paymentIds: Collection<Long>): Set<Long> =
+        if (paymentIds.isEmpty()) emptySet() else repo.findPaymentIdsWithReceipt(paymentIds).toSet()
 
     private fun stored(row: ClinicPaymentReceipt): StoredReceipt {
         // The stored name is random and never shown; the user sees the payment's reference.
