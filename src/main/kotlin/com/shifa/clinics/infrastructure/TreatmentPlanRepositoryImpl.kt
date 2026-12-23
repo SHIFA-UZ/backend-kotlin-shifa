@@ -13,14 +13,22 @@ interface TreatmentPlanRepositoryCustom {
      * would be written back stale by the next save of the plan (same rule as `Appointments.findByIdForUpdate`).
      */
     fun findByIdForUpdate(id: Long): Optional<TreatmentPlan>
+
+    /** As [findByIdForUpdate], but never waits: a row another transaction holds fails at once (`NOWAIT`). */
+    fun findByIdForUpdateNoWait(id: Long): Optional<TreatmentPlan>
 }
 
 @Repository
 class TreatmentPlanRepositoryImpl(private val em: EntityManager) : TreatmentPlanRepositoryCustom {
-    override fun findByIdForUpdate(id: Long): Optional<TreatmentPlan> = Optional.ofNullable(
+    override fun findByIdForUpdate(id: Long): Optional<TreatmentPlan> = lock(id, wait = true)
+
+    override fun findByIdForUpdateNoWait(id: Long): Optional<TreatmentPlan> = lock(id, wait = false)
+
+    private fun lock(id: Long, wait: Boolean): Optional<TreatmentPlan> = Optional.ofNullable(
         em.createQuery("SELECT p FROM TreatmentPlan p WHERE p.id = :id", TreatmentPlan::class.java)
             .setParameter("id", id)
             .setLockMode(LockModeType.PESSIMISTIC_WRITE)
+            .apply { if (!wait) setHint("jakarta.persistence.lock.timeout", 0) }
             .resultList
             .firstOrNull()
             ?.also { em.refresh(it) },

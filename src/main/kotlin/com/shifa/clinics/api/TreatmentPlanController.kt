@@ -1260,7 +1260,8 @@ class TreatmentPlanController(
         @PathVariable planId: Long,
         @RequestBody @Valid body: PatchPlanStatusRequest,
     ): TreatmentPlanSummaryDto {
-        val plan = plans.findById(planId).orElseThrow {
+        // Row lock, then a fresh read: the whole-row save below must not write back totals a payment committed meanwhile.
+        val plan = plans.findByIdForUpdate(planId).orElseThrow {
             ResponseStatusException(HttpStatus.NOT_FOUND, "Plan not found")
         }
         clinicAccess.assertPrincipalMayAccessClinic(principal, plan.clinic.id!!)

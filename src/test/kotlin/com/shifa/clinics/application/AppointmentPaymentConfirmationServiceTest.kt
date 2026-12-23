@@ -407,8 +407,10 @@ class AppointmentPaymentConfirmationServiceTest {
     fun `the plan always comes from the shared function, in the visit's currency`() {
         visit.paymentCurrency = "uzs"
         confirm()
-        val call = mockingDetails(visitCharges).invocations.single { it.method.name == "visitPlanFor" }
-        assertEquals(listOf(clinic, patient, doctor, "UZS", 8L, true), call.arguments.toList())
+        // Run twice: the choice, then once more on the state read under the plan lock (FU-B2); same plan, so done.
+        val calls = mockingDetails(visitCharges).invocations.filter { it.method.name == "visitPlanFor" }
+        assertEquals(2, calls.size)
+        calls.forEach { assertEquals(listOf(clinic, patient, doctor, "UZS", 8L, true), it.arguments.toList()) }
         assertEquals(plan, savedLines.single().plan)
         assertEquals(1L, command?.planId)
         // No plan list read and no plan saved here: the only plan call is the row lock, before the line is written.

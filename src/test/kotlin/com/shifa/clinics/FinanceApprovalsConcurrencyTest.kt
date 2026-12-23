@@ -11,6 +11,7 @@ import com.shifa.clinics.domain.TreatmentPlanPayment
 import com.shifa.clinics.infrastructure.TreatmentPlanRepository
 import com.shifa.shared.CodedStatusException
 import com.shifa.shared.ErrorCode
+import com.shifa.shared.security.JwtService
 import com.shifa.shared.security.PrincipalResolverService
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -22,10 +23,15 @@ import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
+import org.springframework.http.HttpStatus
+import org.springframework.http.MediaType
 import org.springframework.jdbc.core.JdbcTemplate
+import org.springframework.test.web.servlet.MockMvc
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch
 import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.TransactionDefinition
 import org.springframework.transaction.support.TransactionTemplate
+import org.springframework.web.server.ResponseStatusException
 import java.sql.Timestamp
 import java.time.Instant
 import java.time.OffsetDateTime
@@ -59,6 +65,8 @@ class FinanceApprovalsConcurrencyTest {
     @Autowired lateinit var notCollected: AppointmentPaymentNotCollectedService
     @Autowired lateinit var deskPayments: DeskPaymentService
     @Autowired lateinit var plans: TreatmentPlanRepository
+    @Autowired lateinit var jwt: JwtService
+    @Autowired lateinit var mockMvc: MockMvc
 
     companion object {
         @JvmStatic
@@ -225,20 +233,151 @@ class FinanceApprovalsConcurrencyTest {
         assertEquals(10_000L, count("SELECT paid_amount_minor FROM treatment_plans WHERE id = ?", planId))
     }
 
+    @Test
+    fun `a plan cancelled while a confirm waits for it does not get the settlement`() = closedWhileConfirmWaits("CANCELLED")
+
+    @Test
+    fun `a plan put back to draft while a confirm waits for it does not get the settlement`() = closedWhileConfirmWaits("DRAFT")
+
+    /** Sequential: the plan is [status] before the confirm starts, so the rule skips it and opens a new ACTIVE one. */
+    private fun closedWhileConfirmWaits(status: String) {
+        val planId = visitPlan()
+        val v = visit()
+        val used = confirmWhilePlanChanges(planId, status, v).getOrThrow()
+        assertTrue(used != planId, "the settlement landed in the $status plan")
+        assertEquals(
+            listOf("ACTIVE" to "VISIT"),
+            jdbc.query("SELECT status, plan_kind FROM treatment_plans WHERE id = ?", { rs, _ -> rs.getString(1) to rs.getString(2) }, used),
+        )
+        assertEquals(0L, count("SELECT count(*) FROM treatment_plan_lines WHERE plan_id = ?", planId))
+        assertEquals(1L, settlements(v))
+    }
+
+    /** An older fitting plan and a newer one the rule takes first; the newer one is closed while the confirm waits. */
+    private fun olderAndNewerPlan(): Pair<Long, Long> {
+        val older = visitPlan()
+        jdbc.update("UPDATE treatment_plans SET created_at = now() - interval '1 day' WHERE id = ?", older)
+        return older to visitPlan()
+    }
+
+    @Test
+    fun `when the chosen plan is closed meanwhile the rule run again under the lock picks the next fitting plan`() {
+        val (older, newer) = olderAndNewerPlan()
+        val v = visit()
+        assertEquals(older, confirmWhilePlanChanges(newer, "ON_HOLD", v).getOrThrow())
+        assertEquals(1L, settlements(v))
+    }
+
+    @Test
+    fun `a confirm does not wait for a second plan while it holds the first, it answers 409 and writes nothing`() {
+        val (older, newer) = olderAndNewerPlan()
+        val v = visit()
+        dataSource.connection.use { other ->
+            other.autoCommit = false
+            other.createStatement().execute("SELECT id FROM treatment_plans WHERE id = $older FOR UPDATE")
+            try {
+                val failure = confirmWhilePlanChanges(newer, "ON_HOLD", v).exceptionOrNull()
+                assertEquals(HttpStatus.CONFLICT, (failure as ResponseStatusException).statusCode)
+            } finally {
+                other.rollback()
+            }
+        }
+        assertEquals(0L, settlements(v))
+        assertEquals(0L, count("SELECT count(*) FROM treatment_plan_lines WHERE linked_appointment_id = ?", v))
+        assertEquals("PAY_IN_CLINIC", paymentStatus(v))
+    }
+
+    /**
+     * FU-B2: another transaction holds [planId] with a new [status]; it commits only once the confirm of [visitId] waits
+     * for that plan's lock. The plan the settlement went to, or the confirm's failure.
+     */
+    private fun confirmWhilePlanChanges(planId: Long, status: String, visitId: Long): Result<Long> {
+        val owner = owner()
+        dataSource.connection.use { statusChange ->
+            statusChange.autoCommit = false
+            statusChange.createStatement().execute("UPDATE treatment_plans SET status = '$status' WHERE id = $planId")
+            val blocker = statusChange.createStatement().executeQuery("SELECT pg_backend_pid()").use { it.next(); it.getInt(1) }
+            val pool = Executors.newSingleThreadExecutor()
+            try {
+                val done = pool.submit<Result<Long>> { runCatching { confirm(owner, visitId).treatmentPlanId } }
+                awaitWaitingOn("%from treatment_plans%for no key update%", blocker)
+                statusChange.commit()
+                return done.get(60, TimeUnit.SECONDS)
+            } finally {
+                pool.shutdownNow()
+                statusChange.rollback()
+            }
+        }
+    }
+
+    /**
+     * FU-B2: a desk payment holds the plan uncommitted; `PATCH /api/treatment-plans/{id}/status` waits behind it. Its
+     * whole-row save must keep the totals the payment committed, as well as set the new status.
+     */
+    @Test
+    fun `a status change that waits behind a payment keeps the payment's totals`() {
+        val planId = visitPlan()
+        visit() // the patient is the seed doctor's
+        jdbc.update("INSERT INTO treatment_plan_lines (plan_id, title, unit_price_minor, currency) VALUES (?, 'Filling', 100000, 'UZS')", planId)
+        val ownerUserId = userId("seed.doctor1@shifa.dev")
+        val issued = jwt.generate(ownerUserId, "seed.doctor1@shifa.dev", "DOCTOR")
+        jdbc.update("INSERT INTO user_sessions (user_id, token_jti, expires_at) VALUES (?, ?, now() + interval '1 hour')", ownerUserId, issued.jti)
+        val owner = owner()
+        val paid = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        var payerPid = 0
+        val pool = Executors.newFixedThreadPool(2)
+        try {
+            val payment = pool.submit {
+                TransactionTemplate(tx).executeWithoutResult {
+                    deskPayments.record(
+                        DeskPaymentCommand(owner, DeskPaymentAccess.FINANCE_ROUTE, planId, 10_000, "UZS", TreatmentPlanPayment.PaymentMethod.CASH, null),
+                    )
+                    payerPid = jdbc.queryForObject("SELECT pg_backend_pid()", Int::class.java)!!
+                    paid.countDown()
+                    assertTrue(release.await(30, TimeUnit.SECONDS))
+                }
+            }
+            assertTrue(paid.await(30, TimeUnit.SECONDS))
+            val patch = pool.submit<Int> {
+                mockMvc.perform(
+                    patch("/api/treatment-plans/$planId/status").header("Authorization", "Bearer ${issued.token}")
+                        .contentType(MediaType.APPLICATION_JSON).content("""{"status":"ON_HOLD"}"""),
+                ).andReturn().response.status
+            }
+            awaitWaitingOn("%treatment_plans%", payerPid)
+            release.countDown()
+            payment.get(60, TimeUnit.SECONDS)
+            assertEquals(200, patch.get(60, TimeUnit.SECONDS))
+        } finally {
+            release.countDown()
+            pool.shutdownNow()
+            jdbc.update("DELETE FROM user_sessions WHERE token_jti = ?", issued.jti)
+        }
+        assertEquals(
+            listOf(Triple("ON_HOLD", 10_000L, 90_000L)),
+            jdbc.query("SELECT status, paid_amount_minor, remaining_amount_minor FROM treatment_plans WHERE id = ?", { rs, _ ->
+                Triple(rs.getString(1), rs.getLong(2), rs.getLong(3))
+            }, planId),
+        )
+    }
+
+    /** Waits until a statement like [pattern] waits for a lock (one the session [blockerPid] holds, when given). */
+    private fun awaitWaitingOn(pattern: String, blockerPid: Int? = null) {
+        val blocked = blockerPid?.let { " AND $it = ANY(pg_blocking_pids(pid))" }.orEmpty()
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
+        while (count("SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND query ILIKE ?$blocked", pattern) == 0L) {
+            assertTrue(System.nanoTime() < deadline, "no confirm statement waits on $pattern")
+            Thread.sleep(20)
+        }
+    }
+
     /** Final check 7: the clause of the row locks a confirm takes, read from the statement while it waits for each lock. */
     @Test
     fun `a confirm locks the visit and then the plan with FOR NO KEY UPDATE`() {
         val planId = visitPlan()
         val v = visit()
         val owner = owner()
-        val waiting = "SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND query ILIKE ?"
-        fun awaitWaitingOn(pattern: String) {
-            val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
-            while (count(waiting, pattern) == 0L) {
-                assertTrue(System.nanoTime() < deadline, "no confirm statement waits on $pattern")
-                Thread.sleep(20)
-            }
-        }
         dataSource.connection.use { visitLock ->
             dataSource.connection.use { planLock ->
                 visitLock.autoCommit = false

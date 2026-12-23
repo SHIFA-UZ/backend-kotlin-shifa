@@ -4,6 +4,7 @@ import com.shifa.appointments.application.Appointments
 import com.shifa.appointments.domain.Appointment
 import com.shifa.auth.application.Users
 import com.shifa.clinics.domain.Clinic
+import com.shifa.clinics.domain.TreatmentPlan
 import com.shifa.clinics.domain.TreatmentPlanLine
 import com.shifa.clinics.domain.TreatmentPlanPayment
 import com.shifa.clinics.infrastructure.TreatmentPlanCatalogItemRepository
@@ -13,6 +14,7 @@ import com.shifa.clinics.infrastructure.TreatmentPlanRepository
 import com.shifa.doctors.application.DoctorServices
 import com.shifa.shared.CodedStatusException
 import com.shifa.shared.ErrorCode
+import org.springframework.dao.PessimisticLockingFailureException
 import org.springframework.http.HttpStatus
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -80,14 +82,7 @@ class AppointmentPaymentConfirmationService(
         assertBody(command, visitCurrency, expected, note)
         val service = serviceOf(command.serviceKey?.trim(), appointment, clinicId)
 
-        val clinic = clinicOf(appointment)
-        val plan = visitCharges.visitPlanFor(
-            clinic, appointment.patient, appointment.doctor, visitCurrency, appointmentId = appointment.id, forSettlement = true,
-        )
-        // Plan lock before the line (order: visit, then plan), so a concurrent first confirm of another currency into
-        // the same empty plan is seen: the recorder's plan-currency check then refuses the later one (400). ponytail:
-        // that rare caller gets a currency refusal instead of a new plan; a retry lands in a fitting plan.
-        plans.findByIdForUpdate(plan.id)
+        val plan = lockedSettlementPlan(appointment, visitCurrency)
         // The line carries the amount received (D6: the difference is not tracked), so the plan's balance is unchanged.
         linesRepo.save(
             TreatmentPlanLine(
@@ -121,6 +116,36 @@ class AppointmentPaymentConfirmationService(
         appointment.paymentStatus = Appointment.PaymentStatus.PAID
         appointments.save(appointment)
         return ConfirmedPayment(payment, plan.id, clinicId, appointment.id, actor.id, actorNames.displayName(actor))
+    }
+
+    /**
+     * The plan rule (`visitPlanFor`), run again under the chosen plan's lock until it returns a plan this transaction
+     * holds (order: visit, then plan; before the line is written). The lock re-reads the plan, so a status or currency
+     * another transaction committed before it is what the rule sees next (FU-B2): a plan closed meanwhile is passed
+     * over. A concurrent first confirm of another currency into the same empty plan is seen too. Only the first plan
+     * lock waits; a later one is taken without waiting or refused (409, retry), so a confirm never waits while it holds
+     * a plan it passed over and no lock cycle can form. Ends: each round locks another plan; a plan the rule makes is
+     * this transaction's own.
+     */
+    private fun lockedSettlementPlan(appointment: Appointment, visitCurrency: String): TreatmentPlan {
+        val locked = mutableSetOf<Long>()
+        while (true) {
+            val plan = visitCharges.visitPlanFor(
+                clinicOf(appointment), appointment.patient, appointment.doctor, visitCurrency,
+                appointmentId = appointment.id, forSettlement = true,
+            )
+            if (plan.id in locked) return plan
+            if (locked.isEmpty()) {
+                plans.findByIdForUpdate(plan.id)
+            } else {
+                try {
+                    plans.findByIdForUpdateNoWait(plan.id)
+                } catch (_: PessimisticLockingFailureException) {
+                    throw ResponseStatusException(HttpStatus.CONFLICT, "The visit's plan changed meanwhile; please try again")
+                }
+            }
+            locked += plan.id
+        }
     }
 
     private fun assertConfirmable(appointment: Appointment, clinicId: Long) {
