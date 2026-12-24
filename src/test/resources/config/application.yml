@@ -1,0 +1,7 @@
+# Test runs only. Spring Boot reads classpath:/config/ after classpath:/, so this is laid over src/main/resources/application.yml.
+# Test classes that share a Spring context share its rate-limit buckets too: the fixture users of several classes together
+# passed 200 requests a minute when the suite ran fast, and whichever test came next got a 429.
+app:
+  rate-limit:
+    general:
+      requests-per-minute: 100000

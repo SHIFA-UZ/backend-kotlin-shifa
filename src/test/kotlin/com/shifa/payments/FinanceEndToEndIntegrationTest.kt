@@ -50,9 +50,6 @@ import java.util.UUID
         "logging.file.name=build/shifa-backend-test.log",
         "app.dev-seed=true",
         "app.dev-seed-admin-emails=seed.admin@shifa.dev, Seed.Admin2@shifa.dev",
-        // Its own context and so its own rate-limit buckets: the ~100 calls of the seed accounts here would otherwise use up
-        // the per-user minute budget that the other read-side test classes share in their common context (429s there).
-        "app.rate-limit.general.requests-per-minute=100000",
     ],
 )
 @AutoConfigureMockMvc
