@@ -5,7 +5,7 @@ plugins {
 
     // Kotlin plugins
     kotlin("jvm") version "2.4.21"
-    kotlin("plugin.spring") version "2.4.21"
+    kotlin("plugin.spring") version "2.5.0"
     // Not plugin.jpa: since Kotlin 2.4 it also opens every @Entity, which lets Hibernate proxy to-one relations that
     // these final entities load eagerly today (LazyInitializationException outside a transaction otherwise).
     kotlin("plugin.noarg") version "2.4.21"
