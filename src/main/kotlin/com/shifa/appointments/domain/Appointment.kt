@@ -9,6 +9,7 @@ import com.shifa.auth.domain.User
 
 import jakarta.persistence.*
 import java.time.Instant
+import java.time.OffsetDateTime
 
 @Entity @Table(name = "appointments")
 class Appointment(
@@ -121,6 +122,14 @@ class Appointment(
     @Column(name = "follow_up_of_appointment_id")
     var followUpOfAppointmentId: Long? = null,
 ) {
+    /**
+     * When the row was written (database default, read-only). [OffsetDateTime] like `ClinicMembership.createdAt`, which
+     * the clinic rule compares it with. Null for a visit saved in this transaction until it is read again.
+     */
+    @Column(name = "created_at", insertable = false, updatable = false)
+    var createdAt: OffsetDateTime? = null
+        protected set
+
     enum class Status {
         REQUESTED, CONFIRMED, IN_PROGRESS, CANCELLED, COMPLETED, NO_SHOW,
         PENDING_PAYMENT, EXPIRED, PAYMENT_FAILED,

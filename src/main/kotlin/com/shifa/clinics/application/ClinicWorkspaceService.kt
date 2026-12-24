@@ -44,6 +44,10 @@ class ClinicWorkspaceService(
         val isPracticeClinic: Boolean,
         val defaultDoctorRevenueSharePercent: Int? = null,
         val canManageFinanceSettings: Boolean = false,
+        /** Opens Finances (D3): OWNER, CLINIC_ADMIN. */
+        val canAccessFinances: Boolean = false,
+        /** Confirms pay-in-clinic payments (D3): OWNER, CLINIC_ADMIN, RECEPTIONIST. */
+        val canConfirmPayments: Boolean = false,
     )
 
     data class ClinicFinanceSettingsDto(
@@ -138,8 +142,10 @@ class ClinicWorkspaceService(
         return out.sortedBy { it.name.lowercase() }
     }
 
-    private fun toSummary(c: Clinic, membershipRole: String, isPracticeClinic: Boolean) =
-        MyClinicSummary(
+    private fun toSummary(c: Clinic, membershipRole: String, isPracticeClinic: Boolean): MyClinicSummary {
+        val financeAdmin = membershipRole == ClinicMembership.MembershipRole.OWNER.name ||
+            membershipRole == ClinicMembership.MembershipRole.CLINIC_ADMIN.name
+        return MyClinicSummary(
             clinicId = c.id,
             name = c.name,
             timeZone = c.timeZone,
@@ -150,9 +156,11 @@ class ClinicWorkspaceService(
             membershipRole = membershipRole,
             isPracticeClinic = isPracticeClinic,
             defaultDoctorRevenueSharePercent = c.defaultDoctorRevenueSharePercent,
-            canManageFinanceSettings = membershipRole == ClinicMembership.MembershipRole.OWNER.name ||
-                membershipRole == ClinicMembership.MembershipRole.CLINIC_ADMIN.name,
+            canManageFinanceSettings = financeAdmin,
+            canAccessFinances = financeAdmin,
+            canConfirmPayments = financeAdmin || membershipRole == ClinicMembership.MembershipRole.RECEPTIONIST.name,
         )
+    }
 
     @Transactional(readOnly = true)
     fun getOverviewStats(principal: Any, clinicId: Long): OverviewStats {

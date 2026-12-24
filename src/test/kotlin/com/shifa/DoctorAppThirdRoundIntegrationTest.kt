@@ -16,6 +16,7 @@ import com.shifa.shared.api.IdempotencyFilter
 import com.shifa.shared.api.IdempotencyStore
 import com.shifa.shared.security.DoctorPrincipal
 import jakarta.servlet.FilterChain
+import jakarta.servlet.http.HttpServletRequest
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -38,6 +39,8 @@ import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import org.springframework.transaction.support.TransactionTemplate
+import org.springframework.web.context.request.RequestContextHolder
+import org.springframework.web.context.request.ServletRequestAttributes
 import java.time.LocalDate
 import java.util.UUID
 
@@ -145,6 +148,45 @@ class DoctorAppThirdRoundIntegrationTest {
         call("/api/treatment-plans/1/status", "{}")
         assertEquals(4, runs)
         jdbc.update("DELETE FROM idempotency_keys WHERE idem_key IN (?, ?)", key, failKey)
+    }
+
+    @Test
+    fun `a commit before a failure keeps the idempotency key, a failure without one frees it`() {
+        val filter = IdempotencyFilter(idempotencyStore, objectMapper)
+        SecurityContextHolder.getContext().authentication = UsernamePasswordAuthenticationToken(doctor1(), null, emptyList())
+        var runs = 0
+        fun call(key: String, work: () -> Unit): MockHttpServletResponse {
+            val request = MockHttpServletRequest("POST", "/api/clinics/1/finance/payments").apply {
+                addHeader(IdempotencyFilter.HEADER, key)
+                contentType = MediaType.APPLICATION_JSON_VALUE
+                setContent("{}".toByteArray())
+                setAttribute(IdempotencyFilter.COMMITTED_ATTRIBUTE, true) // a commit before the filter (session bookkeeping)
+            }
+            val response = MockHttpServletResponse()
+            val chain = FilterChain { req, _ ->
+                runs++
+                RequestContextHolder.setRequestAttributes(ServletRequestAttributes(req as HttpServletRequest)) // as the dispatcher does
+                try { work() } finally { RequestContextHolder.resetRequestAttributes() }
+            }
+            runCatching { filter.doFilter(request, response, chain) }
+            return response
+        }
+        val fail: () -> Unit = { error("fails after the transaction") }
+        val committed = UUID.randomUUID().toString()
+        call(committed) { TransactionTemplate(tx).executeWithoutResult { }; fail() }
+        val retry = call(committed) { }
+        assertEquals(1, runs) // the money is not recorded twice
+        assertEquals(409, retry.status)
+        assertTrue("IDEMPOTENCY_IN_PROGRESS" in retry.contentAsString, retry.contentAsString)
+
+        val readOnly = UUID.randomUUID().toString()
+        call(readOnly) { TransactionTemplate(tx).apply { isReadOnly = true }.executeWithoutResult { }; fail() }
+        assertEquals(200, call(readOnly) { }.status)
+        val rolledBackKey = UUID.randomUUID().toString()
+        call(rolledBackKey) { TransactionTemplate(tx).executeWithoutResult { it.setRollbackOnly() }; fail() }
+        assertEquals(200, call(rolledBackKey) { }.status)
+        assertEquals(5, runs)
+        jdbc.update("DELETE FROM idempotency_keys WHERE idem_key IN (?, ?, ?)", committed, readOnly, rolledBackKey)
     }
 
     // ---------- BE-12 ----------

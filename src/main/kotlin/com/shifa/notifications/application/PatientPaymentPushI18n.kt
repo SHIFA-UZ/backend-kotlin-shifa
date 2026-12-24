@@ -44,6 +44,32 @@ object PatientPaymentPushI18n {
         }
     }
 
+    /** PAYMENT_REFUND_ISSUED title (push tray and inbox). */
+    fun refundIssuedTitle(lang: String?): String = when (code(lang)) {
+        "uz" -> "Pul qaytarildi"
+        "ru" -> "Возврат оформлен"
+        "de" -> "Rückerstattung veranlasst"
+        else -> "Refund issued"
+    }
+
+    /**
+     * PAYMENT_REFUND_ISSUED body for a refund the clinic handed back. [amount] is the exact amount text with its
+     * currency; [service] is left out of the sentence when null or blank. Never a reason, a note or a patient name.
+     */
+    fun refundIssuedClinicBody(lang: String?, payee: String, amount: String, service: String?): String {
+        val s = service?.trim()?.takeIf { it.isNotEmpty() }
+        return when (code(lang)) {
+            "uz" -> (if (s != null) "$payee «$s» uchun $amount qaytardi." else "$payee $amount qaytardi.") +
+                " Klinika pulni sizga bevosita qaytardi."
+            "ru" -> (if (s != null) "$payee: возврат $amount за «$s»." else "$payee: возврат $amount.") +
+                " Клиника вернула деньги вам напрямую."
+            "de" -> (if (s != null) "$payee hat $amount für $s erstattet." else "$payee hat $amount erstattet.") +
+                " Die Klinik hat Ihnen den Betrag direkt zurückgegeben."
+            else -> (if (s != null) "$payee refunded $amount for $s." else "$payee refunded $amount.") +
+                " The clinic returned it to you directly."
+        }
+    }
+
     /**
      * Message when the doctor taps "remind patient to pay".
      * [doctorDisplayName] is "First Last" or empty — we add a localized "Dr." prefix where appropriate.

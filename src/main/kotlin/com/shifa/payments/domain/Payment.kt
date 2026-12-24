@@ -76,5 +76,13 @@ class Payment(
     val createdAt: Instant = Instant.now(),
 
     @Column(name = "updated_at", nullable = false)
-    var updatedAt: Instant = Instant.now()
+    var updatedAt: Instant = Instant.now(),
+
+    /** `PAY-n` number (D5), filled by the column default on insert; null in memory until the row is read again. */
+    @Column(name = "payment_number", insertable = false, updatable = false)
+    val paymentNumber: Long? = null,
+
+    /** The clinic this payment belongs to (D12, V145): set at creation, never moved. Null = shown in no clinic's Finances. */
+    @Column(name = "clinic_id")
+    val clinicId: Long? = null,
 )

@@ -15,6 +15,8 @@ import com.shifa.doctors.domain.DoctorStartTab
 import com.shifa.notifications.domain.Notification
 import com.shifa.payments.application.DoctorBillingService
 import com.shifa.payments.domain.DoctorBilling
+import com.shifa.shared.api.MAX_AMOUNT_MINOR
+import com.shifa.shared.api.requireWithin
 import com.shifa.shared.security.DoctorPrincipal
 import java.text.Normalizer
 import java.time.Duration
@@ -281,7 +283,7 @@ class DoctorController(
         body.locationPostalCode?.let { d.locationPostalCode = it }
         body.locationStreetAddress?.let { d.locationStreetAddress = it }
         body.timeZone?.let { d.timeZone = it }
-        body.consultationPriceMinor?.let { d.consultationPriceMinor = it }
+        body.consultationPriceMinor?.let { d.consultationPriceMinor = requireWithin(it, MAX_AMOUNT_MINOR, "consultationPriceMinor") }
         body.consultationCurrency?.let { d.consultationCurrency = it.uppercase() }
 
         doctors.save(d)

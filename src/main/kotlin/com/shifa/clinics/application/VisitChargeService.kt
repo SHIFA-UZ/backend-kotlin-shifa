@@ -4,12 +4,19 @@ package com.shifa.clinics.application
 import tools.jackson.core.type.TypeReference
 import tools.jackson.databind.ObjectMapper
 import com.shifa.appointments.domain.Appointment
+import com.shifa.clinics.domain.Clinic
 import com.shifa.clinics.domain.TreatmentPlan
 import com.shifa.clinics.domain.TreatmentPlanLine
 import com.shifa.clinics.infrastructure.ClinicRepository
 import com.shifa.clinics.infrastructure.TreatmentPlanCatalogItemRepository
 import com.shifa.clinics.infrastructure.TreatmentPlanLineRepository
 import com.shifa.clinics.infrastructure.TreatmentPlanRepository
+import com.shifa.doctors.domain.DoctorProfile
+import com.shifa.patients.domain.PatientProfile
+import com.shifa.shared.api.MAX_AMOUNT_MINOR
+import com.shifa.shared.api.MAX_LINE_QUANTITY
+import com.shifa.shared.api.requireWithin
+import java.math.BigDecimal
 import org.springframework.http.HttpStatus
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -59,21 +66,9 @@ class VisitChargeService(
             ResponseStatusException(HttpStatus.NOT_FOUND, "Clinic not found")
         }
 
-        val visitPlan = plans.findActiveVisitPlansForPatient(
-            clinicId,
-            patientId,
-            TreatmentPlan.PlanKind.VISIT,
-        ).firstOrNull()
-            ?: plans.save(
-                TreatmentPlan(
-                    clinic = clinic,
-                    patient = appt.patient,
-                    attendingDoctor = appt.doctor,
-                    status = TreatmentPlan.Status.ACTIVE,
-                    title = "Visit charges",
-                    planKind = TreatmentPlan.PlanKind.VISIT,
-                ),
-            )
+        // ponytail: charges in two currencies in one call go to the plan of the first; split per currency when a clinic prices in two.
+        val currency = catalogRepo.findById(lines.first().catalogItemId).map { it.currency }.orElse(clinic.currency)
+        val visitPlan = visitPlanFor(clinic, appt.patient, appt.doctor, currency, appointmentId = appointmentId)
 
         var firstLine: TreatmentPlanLine? = null
         var order = linesRepo.findByPlan_IdOrderBySortOrderAscIdAsc(visitPlan.id).maxOfOrNull { it.sortOrder } ?: -1
@@ -86,8 +81,9 @@ class VisitChargeService(
             if (catalog.clinic.id != clinicId) {
                 throw ResponseStatusException(HttpStatus.BAD_REQUEST, "Catalog item does not belong to this clinic")
             }
-            val qty = spec.quantity.coerceAtLeast(1)
-            val price = spec.unitPriceMinor ?: catalog.defaultPriceMinor
+            val qty = requireWithin(spec.quantity.toLong(), MAX_LINE_QUANTITY, "quantity").toInt().coerceAtLeast(1)
+            val price = requireWithin(spec.unitPriceMinor ?: catalog.defaultPriceMinor, MAX_AMOUNT_MINOR, "unitPriceMinor")
+            requireWithin(qty * price, MAX_AMOUNT_MINOR, "unitPriceMinor") // the line total, so plan sums cannot overflow
             val line = TreatmentPlanLine(
                 plan = visitPlan,
                 catalogItem = catalog,
@@ -155,8 +151,9 @@ class VisitChargeService(
             val list = value as? List<*> ?: continue
             for (row in list) {
                 val m = row as? Map<*, *> ?: continue
-                val amount = (m["amountMinor"] as? Number)?.toLong() ?: 0L
-                if (amount <= 0L) continue
+                // Exact whole minor units only (no wrap of a huge number, no cut fraction); a row outside the bound is left out.
+                val amount = (m["amountMinor"] as? Number)?.let { runCatching { BigDecimal(it.toString()).longValueExact() }.getOrNull() } ?: 0L
+                if (amount <= 0L || amount > MAX_AMOUNT_MINOR) continue
                 val title = m["title"]?.toString()?.trim().orEmpty().ifEmpty { "Service" }
                 val currency = m["currency"]?.toString()?.trim().orEmpty().ifEmpty { "UZS" }
                 val catalogItemId = (m["catalogItemId"] as? Number)?.toLong()
@@ -190,27 +187,13 @@ class VisitChargeService(
             ResponseStatusException(HttpStatus.NOT_FOUND, "Clinic not found")
         }
 
-        val visitPlan = plans.findActiveVisitPlansForPatient(
-            clinicId,
-            patientId,
-            TreatmentPlan.PlanKind.VISIT,
-        ).firstOrNull()
-            ?: plans.save(
-                TreatmentPlan(
-                    clinic = clinic,
-                    patient = appt.patient,
-                    attendingDoctor = appt.doctor,
-                    status = TreatmentPlan.Status.ACTIVE,
-                    title = "Visit charges",
-                    planKind = TreatmentPlan.PlanKind.VISIT,
-                ),
-            )
+        val visitPlan = visitPlanFor(clinic, appt.patient, appt.doctor, charges.first().currency, appointmentId = appointmentId)
 
         // Idempotency: if any existing line on this VISIT plan is already linked
         // to this appointment, assume we've already converted the dental data
         // (possibly by an earlier completion retry) and skip.
         val existing = linesRepo.findByPlan_IdOrderBySortOrderAscIdAsc(visitPlan.id)
-        if (existing.any { it.linkedAppointment?.id == appointmentId }) {
+        if (existing.any { !it.isSettlement() && it.linkedAppointment?.id == appointmentId }) {
             return visitPlan
         }
 
@@ -246,6 +229,52 @@ class VisitChargeService(
         plans.save(visitPlan)
         financeService.recalculatePlanTotals(visitPlan.id)
         return plans.findById(visitPlan.id).orElseThrow()
+    }
+
+    /**
+     * The VISIT plan that money of this visit in this currency goes to. One rule for visit charges, dental charges and
+     * settlements: one VISIT plan per patient, clinic and currency. First a plan of this clinic that already holds a line
+     * of the visit, else the newest fitting plan, else a new one. "Fits": its currency is [currency] or not set yet, and
+     * for a settlement its status is one the old payments list shows (never DRAFT or ON_HOLD).
+     */
+    @Transactional
+    fun visitPlanFor(
+        clinic: Clinic,
+        patient: PatientProfile,
+        attendingDoctor: DoctorProfile,
+        currency: String,
+        appointmentId: Long? = null,
+        forSettlement: Boolean = false,
+    ): TreatmentPlan {
+        val wanted = currency.trim().uppercase()
+        fun fits(plan: TreatmentPlan): Boolean {
+            if (forSettlement && plan.status !in SETTLEMENT_PLAN_STATUSES) return false
+            val planCurrency = financeService.planCurrency(plan.id) ?: return true
+            return planCurrency.trim().uppercase() == wanted
+        }
+        val holdingVisit = appointmentId?.let { id ->
+            linesRepo.findByLinkedAppointment_Id(id).map { it.plan }.distinctBy { it.id }.filter {
+                it.planKind == TreatmentPlan.PlanKind.VISIT && it.clinic.id == clinic.id && it.status != TreatmentPlan.Status.CANCELLED
+            }
+        }.orEmpty()
+        val patientId = requireNotNull(patient.id) { "Patient is not saved" }
+        return holdingVisit.firstOrNull(::fits)
+            ?: plans.findActiveVisitPlansForPatient(clinic.id, patientId, TreatmentPlan.PlanKind.VISIT).firstOrNull(::fits)
+            ?: plans.save(
+                TreatmentPlan(
+                    clinic = clinic,
+                    patient = patient,
+                    attendingDoctor = attendingDoctor,
+                    status = TreatmentPlan.Status.ACTIVE,
+                    title = "Visit charges",
+                    planKind = TreatmentPlan.PlanKind.VISIT,
+                ),
+            )
+    }
+
+    private companion object {
+        /** The plan statuses the old payments list shows (`ClinicFinanceController.listPayments`). */
+        val SETTLEMENT_PLAN_STATUSES = setOf(TreatmentPlan.Status.ACTIVE, TreatmentPlan.Status.IN_PROGRESS, TreatmentPlan.Status.COMPLETED)
     }
 
     private data class DentalChargeSpec(

@@ -79,6 +79,8 @@ class TreatmentPlanStatusService(
     @Transactional
     fun maybeAutoCompletePlan(planId: Long) {
         val plan = plans.findById(planId).orElse(null) ?: return
+        // A VISIT plan pools a patient's visit charges and settlements: it is never "completed".
+        if (plan.planKind == TreatmentPlan.PlanKind.VISIT) return
 
         // Terminal states we never auto-transition out of.
         if (plan.status == TreatmentPlan.Status.COMPLETED) return

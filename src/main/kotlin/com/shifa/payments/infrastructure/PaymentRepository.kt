@@ -19,6 +19,19 @@ interface PaymentRepository : JpaRepository<Payment, Long> {
     @Query(
         """
         SELECT p FROM Payment p
+        WHERE p.appointment.id IN :appointmentIds AND p.kind = :kind AND p.status IN :statuses
+        ORDER BY p.paidAt ASC NULLS FIRST, p.id ASC
+        """
+    )
+    fun findByAppointmentIdsAndKindAndStatusesOldestFirst(
+        @Param("appointmentIds") appointmentIds: Collection<Long>,
+        @Param("kind") kind: PaymentKind,
+        @Param("statuses") statuses: Collection<PaymentStatus>,
+    ): List<Payment>
+
+    @Query(
+        """
+        SELECT p FROM Payment p
         WHERE p.kind = :kind
           AND p.gateway = :gateway
           AND p.status = :status
@@ -39,4 +52,8 @@ interface PaymentRepository : JpaRepository<Payment, Long> {
         @Param("amountMinor") amountMinor: Long,
         @Param("installmentItemId") installmentItemId: Long?,
     ): List<Payment>
+
+    /** Row lock, and the status as committed now (the entity in memory may be older than the row). */
+    @Query(value = "SELECT status FROM payments WHERE id = :id FOR UPDATE", nativeQuery = true)
+    fun lockStatusById(@Param("id") id: Long): String?
 }

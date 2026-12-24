@@ -1,13 +1,22 @@
 package com.shifa.clinics.infrastructure
 
 import com.shifa.clinics.domain.FinancialRecord
+import jakarta.persistence.LockModeType
 import org.springframework.data.domain.Page
 import org.springframework.data.domain.Pageable
 import org.springframework.data.jpa.repository.JpaRepository
+import org.springframework.data.jpa.repository.Lock
 import org.springframework.data.jpa.repository.Query
+import org.springframework.data.repository.query.Param
 import java.time.OffsetDateTime
+import java.util.Optional
 
 interface FinancialRecordRepository : JpaRepository<FinancialRecord, Long> {
+
+    /** Row lock, taken after the plan's, so two payments cannot overwrite each other's `paidMinor`. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT fr FROM FinancialRecord fr WHERE fr.id = :id")
+    fun findByIdForUpdate(@Param("id") id: Long): Optional<FinancialRecord>
 
     fun findByClinic_IdOrderByCreatedAtDesc(clinicId: Long, pageable: Pageable): Page<FinancialRecord>
 

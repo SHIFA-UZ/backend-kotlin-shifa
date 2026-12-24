@@ -864,6 +864,293 @@
         ],
         "type": "object"
       },
+      "ApprovalCountsDto": {
+        "properties": {
+          "all": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "overdue": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "today": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "upcoming": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "all",
+          "overdue",
+          "today",
+          "upcoming"
+        ],
+        "type": "object"
+      },
+      "ApprovalDoctorDto": {
+        "properties": {
+          "count": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "count",
+          "id",
+          "name"
+        ],
+        "type": "object"
+      },
+      "ApprovalGroupDto": {
+        "properties": {
+          "bucket": {
+            "type": "string"
+          },
+          "clinicDay": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "count": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "totals": {
+            "items": {
+              "$ref": "#/components/schemas/CurrencyTotal"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "bucket",
+          "count",
+          "totals"
+        ],
+        "type": "object"
+      },
+      "ApprovalRowDto": {
+        "properties": {
+          "appointmentId": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "appointmentStatus": {
+            "type": "string"
+          },
+          "bucket": {
+            "type": "string"
+          },
+          "canConfirm": {
+            "type": "boolean"
+          },
+          "clinicDay": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "doctorId": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "doctorName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "endAt": {
+            "type": "string"
+          },
+          "hint": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "patientId": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "patientName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "priceMinor": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "serviceId": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "serviceTitle": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "startAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "appointmentId",
+          "appointmentStatus",
+          "bucket",
+          "canConfirm",
+          "clinicDay",
+          "currency",
+          "doctorId",
+          "endAt",
+          "patientId",
+          "priceMinor",
+          "startAt"
+        ],
+        "type": "object"
+      },
+      "ApprovalsCountResponse": {
+        "properties": {
+          "count": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "totals": {
+            "items": {
+              "$ref": "#/components/schemas/CurrencyTotal"
+            },
+            "type": "array"
+          },
+          "truncated": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "count",
+          "totals",
+          "truncated"
+        ],
+        "type": "object"
+      },
+      "ApprovalsResponse": {
+        "properties": {
+          "confirmedToday": {
+            "items": {
+              "$ref": "#/components/schemas/ConfirmedRowDto"
+            },
+            "type": "array"
+          },
+          "confirmedTodayCount": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "confirmedTodayTotals": {
+            "items": {
+              "$ref": "#/components/schemas/CurrencyTotal"
+            },
+            "type": "array"
+          },
+          "content": {
+            "items": {
+              "$ref": "#/components/schemas/ApprovalRowDto"
+            },
+            "type": "array"
+          },
+          "count": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "counts": {
+            "$ref": "#/components/schemas/ApprovalCountsDto"
+          },
+          "doctors": {
+            "items": {
+              "$ref": "#/components/schemas/ApprovalDoctorDto"
+            },
+            "type": "array"
+          },
+          "groups": {
+            "items": {
+              "$ref": "#/components/schemas/ApprovalGroupDto"
+            },
+            "type": "array"
+          },
+          "last": {
+            "type": "boolean"
+          },
+          "page": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "services": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "size": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "timeZone": {
+            "type": "string"
+          },
+          "today": {
+            "type": "string"
+          },
+          "totalElements": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "totals": {
+            "items": {
+              "$ref": "#/components/schemas/CurrencyTotal"
+            },
+            "type": "array"
+          },
+          "truncated": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "confirmedToday",
+          "confirmedTodayCount",
+          "confirmedTodayTotals",
+          "content",
+          "count",
+          "counts",
+          "doctors",
+          "groups",
+          "last",
+          "page",
+          "services",
+          "size",
+          "timeZone",
+          "today",
+          "totalElements",
+          "totals",
+          "truncated"
+        ],
+        "type": "object"
+      },
       "ApptDto": {
         "properties": {
           "endAt": {
@@ -909,7 +1196,39 @@
           "patientName": {
             "type": "string"
           },
+          "paymentAmountMinor": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "paymentCurrency": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "paymentStatus": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "serviceId": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "serviceTitle": {
             "type": [
               "string",
               "null"
@@ -1192,6 +1511,13 @@
       },
       "BookReq": {
         "properties": {
+          "catalogItemId": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
           "followUpOf": {
             "format": "int64",
             "type": [
@@ -1229,6 +1555,13 @@
             ]
           },
           "resourceDoctorId": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "serviceId": {
             "format": "int64",
             "type": [
               "integer",
@@ -2014,6 +2347,80 @@
         ],
         "type": "object"
       },
+      "ClinicFinanceInsightsDto": {
+        "properties": {
+          "app": {
+            "$ref": "#/components/schemas/InsightsChannelDto"
+          },
+          "busiestHour": {
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "busiestWeekday": {
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "byDoctor": {
+            "$ref": "#/components/schemas/InsightsDoctorsDto"
+          },
+          "byService": {
+            "$ref": "#/components/schemas/InsightsServicesDto"
+          },
+          "clinic": {
+            "$ref": "#/components/schemas/InsightsChannelDto"
+          },
+          "collected": {
+            "$ref": "#/components/schemas/InsightsCollectedDto"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "heatmap": {
+            "items": {
+              "$ref": "#/components/schemas/InsightsHeatCellDto"
+            },
+            "type": "array"
+          },
+          "otherCurrencies": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "period": {
+            "$ref": "#/components/schemas/InsightsPeriodDto"
+          },
+          "toApprove": {
+            "$ref": "#/components/schemas/ToApproveSummary"
+          },
+          "trend": {
+            "items": {
+              "$ref": "#/components/schemas/InsightsTrendDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "app",
+          "byDoctor",
+          "byService",
+          "clinic",
+          "collected",
+          "currency",
+          "heatmap",
+          "otherCurrencies",
+          "period",
+          "toApprove",
+          "trend"
+        ],
+        "type": "object"
+      },
       "ClinicFinanceSettingsDto": {
         "properties": {
           "defaultDoctorRevenueSharePercent": {
@@ -2108,6 +2515,497 @@
           "factType",
           "key",
           "label"
+        ],
+        "type": "object"
+      },
+      "ClinicPaymentDetailDto": {
+        "properties": {
+          "amountMinor": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "appointmentId": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "appointmentStartAt": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "canAttachReceipt": {
+            "type": "boolean"
+          },
+          "channel": {
+            "type": "string"
+          },
+          "clinicMethod": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "collectedMinor": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "confirmedByName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "confirmedByUserId": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "currency": {
+            "type": "string"
+          },
+          "doctorId": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "doctorName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "events": {
+            "items": {
+              "$ref": "#/components/schemas/PaymentEventDto"
+            },
+            "type": "array"
+          },
+          "hasReceipt": {
+            "type": "boolean"
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "number": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "paidAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "patientId": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "patientName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "providerCode": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "providerName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "receipt": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ClinicReceiptDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "ref": {
+            "type": "string"
+          },
+          "reference": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "refundDue": {
+            "type": "boolean"
+          },
+          "refundRoutes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "refundableMinor": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "refundedMinor": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "refunds": {
+            "items": {
+              "$ref": "#/components/schemas/ClinicRefundDto"
+            },
+            "type": "array"
+          },
+          "serviceTitle": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "amountMinor",
+          "canAttachReceipt",
+          "channel",
+          "collectedMinor",
+          "currency",
+          "events",
+          "hasReceipt",
+          "number",
+          "paidAt",
+          "ref",
+          "refundDue",
+          "refundRoutes",
+          "refundableMinor",
+          "refundedMinor",
+          "refunds",
+          "status"
+        ],
+        "type": "object"
+      },
+      "ClinicPaymentHistoryPageDto": {
+        "properties": {
+          "content": {
+            "items": {
+              "$ref": "#/components/schemas/ClinicPaymentRowDto"
+            },
+            "type": "array"
+          },
+          "from": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "number": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "size": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "timeZone": {
+            "type": "string"
+          },
+          "to": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "totalElements": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "totalPages": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "totals": {
+            "items": {
+              "$ref": "#/components/schemas/PaymentTotalsDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "content",
+          "number",
+          "size",
+          "timeZone",
+          "totalElements",
+          "totalPages",
+          "totals"
+        ],
+        "type": "object"
+      },
+      "ClinicPaymentReceiptFileDto": {
+        "properties": {
+          "contentType": {
+            "type": "string"
+          },
+          "fileName": {
+            "type": "string"
+          },
+          "sizeBytes": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "contentType",
+          "fileName",
+          "sizeBytes"
+        ],
+        "type": "object"
+      },
+      "ClinicPaymentReceiptUploadResponse": {
+        "properties": {
+          "paymentRef": {
+            "type": "string"
+          },
+          "receipt": {
+            "$ref": "#/components/schemas/ClinicPaymentReceiptFileDto"
+          },
+          "uploadedAt": {
+            "type": "string"
+          },
+          "uploadedByName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "paymentRef",
+          "receipt",
+          "uploadedAt"
+        ],
+        "type": "object"
+      },
+      "ClinicPaymentRowDto": {
+        "properties": {
+          "amountMinor": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "appointmentId": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "appointmentStartAt": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "channel": {
+            "type": "string"
+          },
+          "clinicMethod": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "collectedMinor": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "doctorId": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "doctorName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "hasReceipt": {
+            "type": "boolean"
+          },
+          "number": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "paidAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "patientId": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "patientName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "providerCode": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "providerName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ref": {
+            "type": "string"
+          },
+          "refundDue": {
+            "type": "boolean"
+          },
+          "refundedMinor": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "serviceTitle": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "amountMinor",
+          "channel",
+          "collectedMinor",
+          "currency",
+          "hasReceipt",
+          "number",
+          "paidAt",
+          "ref",
+          "refundDue",
+          "refundedMinor",
+          "status"
+        ],
+        "type": "object"
+      },
+      "ClinicReceiptDto": {
+        "properties": {
+          "contentType": {
+            "type": "string"
+          },
+          "fileName": {
+            "type": "string"
+          },
+          "sizeBytes": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "uploadedAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "contentType",
+          "fileName",
+          "sizeBytes",
+          "uploadedAt"
+        ],
+        "type": "object"
+      },
+      "ClinicRefundDto": {
+        "properties": {
+          "amountMinor": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "byName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "byUserId": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reasonCode": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "route": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "amountMinor",
+          "byUserId",
+          "createdAt",
+          "currency",
+          "id",
+          "route",
+          "status"
         ],
         "type": "object"
       },
@@ -2653,6 +3551,7 @@
           },
           "totalAmountMinor": {
             "format": "int64",
+            "maximum": 1000000000000000,
             "type": [
               "integer",
               "null"
@@ -2769,6 +3668,171 @@
         ],
         "type": "object"
       },
+      "ConfirmAppointmentPaymentRequest": {
+        "properties": {
+          "amountMinor": {
+            "format": "int64",
+            "maximum": 1000000000000000,
+            "minimum": 1,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "currency": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "method": {
+            "enum": [
+              "CASH",
+              "CARD_EXTERNAL",
+              "TRANSFER",
+              "WAIVED",
+              "OTHER",
+              "CLICK",
+              "STRIPE"
+            ],
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "note": {
+            "maxLength": 500,
+            "minLength": 0,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reference": {
+            "maxLength": 64,
+            "minLength": 0,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "serviceKey": {
+            "maxLength": 80,
+            "minLength": 0,
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "amountMinor",
+          "method"
+        ],
+        "type": "object"
+      },
+      "ConfirmAppointmentPaymentResponse": {
+        "properties": {
+          "amountMinor": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "appointmentId": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "appointmentPaymentStatus": {
+            "type": "string"
+          },
+          "clinicId": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "confirmedByName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "confirmedByUserId": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "expectedAmountMinor": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "method": {
+            "type": "string"
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "paidAt": {
+            "type": "string"
+          },
+          "paymentChannel": {
+            "type": "string"
+          },
+          "paymentId": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "paymentNumber": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "paymentRef": {
+            "type": "string"
+          },
+          "reference": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "serviceId": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "serviceTitle": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "treatmentPlanId": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "amountMinor",
+          "appointmentId",
+          "appointmentPaymentStatus",
+          "clinicId",
+          "confirmedByUserId",
+          "currency",
+          "expectedAmountMinor",
+          "method",
+          "paidAt",
+          "paymentChannel",
+          "paymentId",
+          "paymentNumber",
+          "paymentRef",
+          "treatmentPlanId"
+        ],
+        "type": "object"
+      },
       "ConfirmDeleteAccountRequest": {
         "properties": {
           "challengeId": {
@@ -2808,6 +3872,77 @@
         },
         "required": [
           "code"
+        ],
+        "type": "object"
+      },
+      "ConfirmedRowDto": {
+        "properties": {
+          "amountMinor": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "appointmentId": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "confirmedByName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "currency": {
+            "type": "string"
+          },
+          "doctorName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "hasReceipt": {
+            "type": "boolean"
+          },
+          "method": {
+            "type": "string"
+          },
+          "paidAt": {
+            "type": "string"
+          },
+          "patientId": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "patientName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "paymentNumber": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "paymentRef": {
+            "type": "string"
+          },
+          "serviceTitle": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "amountMinor",
+          "appointmentId",
+          "currency",
+          "hasReceipt",
+          "method",
+          "paidAt",
+          "patientId",
+          "paymentNumber",
+          "paymentRef"
         ],
         "type": "object"
       },
@@ -3168,6 +4303,7 @@
           },
           "discountMinor": {
             "format": "int64",
+            "maximum": 1000000000000000,
             "minimum": 0,
             "type": "integer"
           },
@@ -3200,11 +4336,13 @@
           },
           "subtotalMinor": {
             "format": "int64",
+            "maximum": 1000000000000000,
             "minimum": 0,
             "type": "integer"
           },
           "taxMinor": {
             "format": "int64",
+            "maximum": 1000000000000000,
             "minimum": 0,
             "type": "integer"
           },
@@ -3260,6 +4398,7 @@
           },
           "totalAmountMinor": {
             "format": "int64",
+            "maximum": 1000000000000000,
             "minimum": 1,
             "type": "integer"
           },
@@ -3687,6 +4826,27 @@
           "startDate",
           "taskName",
           "timesPerDay"
+        ],
+        "type": "object"
+      },
+      "CurrencyTotal": {
+        "properties": {
+          "amountMinor": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "count": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "currency": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "amountMinor",
+          "count",
+          "currency"
         ],
         "type": "object"
       },
@@ -5080,6 +6240,16 @@
               "null"
             ]
           },
+          "canConfirmPayment": {
+            "type": "boolean"
+          },
+          "clinicId": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
           "endAt": {
             "type": "string"
           },
@@ -5103,6 +6273,12 @@
             ]
           },
           "locationLabel": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "paidAt": {
             "type": [
               "string",
               "null"
@@ -5133,13 +6309,70 @@
               "null"
             ]
           },
+          "paymentAmountMinor": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "paymentChannel": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "paymentCurrency": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "paymentNotCollected": {
+            "type": "boolean"
+          },
+          "paymentNumber": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "paymentRef": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "paymentStatus": {
             "type": [
               "string",
               "null"
             ]
           },
+          "paymentType": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "refundRequired": {
+            "type": "boolean"
+          },
+          "serviceId": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "serviceTitle": {
             "type": [
               "string",
               "null"
@@ -5163,7 +6396,10 @@
         },
         "required": [
           "attachmentCount",
+          "canConfirmPayment",
           "endAt",
+          "paymentNotCollected",
+          "refundRequired",
           "signatureRequested",
           "startAt",
           "type"
@@ -5838,6 +7074,310 @@
         ],
         "type": "object"
       },
+      "InsightsChannelDto": {
+        "properties": {
+          "collectedMinor": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "grossMinor": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "paymentCount": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "refundCount": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "refundedMinor": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "sharePercent": {
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "collectedMinor",
+          "grossMinor",
+          "paymentCount",
+          "refundCount",
+          "refundedMinor"
+        ],
+        "type": "object"
+      },
+      "InsightsCollectedDto": {
+        "properties": {
+          "collectedMinor": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "deltaPercent": {
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "grossMinor": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "paymentCount": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "previousCollectedMinor": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "refundCount": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "refundedMinor": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "collectedMinor",
+          "grossMinor",
+          "paymentCount",
+          "previousCollectedMinor",
+          "refundCount",
+          "refundedMinor"
+        ],
+        "type": "object"
+      },
+      "InsightsDoctorDto": {
+        "properties": {
+          "collectedMinor": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "doctorId": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "doctorName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "paymentCount": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "sharePercent": {
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "collectedMinor",
+          "paymentCount"
+        ],
+        "type": "object"
+      },
+      "InsightsDoctorsDto": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/InsightsDoctorDto"
+            },
+            "type": "array"
+          },
+          "otherCollectedMinor": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "otherPaymentCount": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "otherCollectedMinor",
+          "otherPaymentCount"
+        ],
+        "type": "object"
+      },
+      "InsightsHeatCellDto": {
+        "properties": {
+          "hour": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "paidVisits": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "weekday": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "hour",
+          "paidVisits",
+          "weekday"
+        ],
+        "type": "object"
+      },
+      "InsightsPeriodDto": {
+        "properties": {
+          "bucket": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "from": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "previousFrom": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "previousTo": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "timeZone": {
+            "type": "string"
+          },
+          "to": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "bucket",
+          "code",
+          "from",
+          "previousFrom",
+          "previousTo",
+          "timeZone",
+          "to"
+        ],
+        "type": "object"
+      },
+      "InsightsServiceDto": {
+        "properties": {
+          "appCollectedMinor": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "clinicCollectedMinor": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "collectedMinor": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "paymentCount": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "serviceTitle": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "appCollectedMinor",
+          "clinicCollectedMinor",
+          "collectedMinor",
+          "paymentCount"
+        ],
+        "type": "object"
+      },
+      "InsightsServicesDto": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/InsightsServiceDto"
+            },
+            "type": "array"
+          },
+          "otherCollectedMinor": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "otherPaymentCount": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "otherCollectedMinor",
+          "otherPaymentCount"
+        ],
+        "type": "object"
+      },
+      "InsightsTrendDto": {
+        "properties": {
+          "appCollectedMinor": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "clinicCollectedMinor": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "collectedMinor": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "from": {
+            "format": "date",
+            "type": "string"
+          },
+          "paymentCount": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "refundedMinor": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "to": {
+            "format": "date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "appCollectedMinor",
+          "clinicCollectedMinor",
+          "collectedMinor",
+          "from",
+          "paymentCount",
+          "refundedMinor",
+          "to"
+        ],
+        "type": "object"
+      },
       "InstallmentItemDto": {
         "properties": {
           "amountMinor": {
@@ -5977,6 +7517,7 @@
         "properties": {
           "amountMinor": {
             "format": "int64",
+            "maximum": 1000000000000000,
             "minimum": 1,
             "type": "integer"
           },
@@ -6415,6 +7956,7 @@
           },
           "discountMinor": {
             "format": "int64",
+            "maximum": 1000000000000000,
             "minimum": 0,
             "type": "integer"
           },
@@ -6433,6 +7975,7 @@
           },
           "quantity": {
             "format": "int32",
+            "maximum": 1000,
             "minimum": 1,
             "type": "integer"
           },
@@ -6465,6 +8008,7 @@
           },
           "unitPriceMinor": {
             "format": "int64",
+            "maximum": 1000000000000000,
             "minimum": 0,
             "type": "integer"
           }
@@ -6622,6 +8166,19 @@
         },
         "required": [
           "method"
+        ],
+        "type": "object"
+      },
+      "MarkNotCollectedRequest": {
+        "properties": {
+          "reason": {
+            "maxLength": 300,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
         ],
         "type": "object"
       },
@@ -6801,6 +8358,12 @@
               "null"
             ]
           },
+          "canAccessFinances": {
+            "type": "boolean"
+          },
+          "canConfirmPayments": {
+            "type": "boolean"
+          },
           "canManageFinanceSettings": {
             "type": "boolean"
           },
@@ -6844,6 +8407,8 @@
           }
         },
         "required": [
+          "canAccessFinances",
+          "canConfirmPayments",
           "canManageFinanceSettings",
           "clinicId",
           "currency",
@@ -6863,6 +8428,61 @@
             ]
           }
         },
+        "type": "object"
+      },
+      "NotCollectedMarkResponse": {
+        "properties": {
+          "appointmentId": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "appointmentPaymentStatus": {
+            "type": "string"
+          },
+          "clinicId": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "currency": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "expectedAmountMinor": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "markedAt": {
+            "type": "string"
+          },
+          "markedByName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "markedByUserId": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "appointmentId",
+          "appointmentPaymentStatus",
+          "clinicId",
+          "markedAt",
+          "reason"
+        ],
         "type": "object"
       },
       "NotificationDto": {
@@ -6962,10 +8582,33 @@
               "null"
             ]
           },
+          "paymentRef": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "paymentRefundId": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
           "readAt": {
             "type": [
               "string",
               "null"
+            ]
+          },
+          "refund": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/NotificationRefundDto"
+              },
+              {
+                "type": "null"
+              }
             ]
           },
           "requestingDoctorName": {
@@ -7001,6 +8644,42 @@
           "message",
           "title",
           "type"
+        ],
+        "type": "object"
+      },
+      "NotificationRefundDto": {
+        "properties": {
+          "amountMinor": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "payeeName": {
+            "type": "string"
+          },
+          "providerName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reasonCode": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "route": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "amountMinor",
+          "currency",
+          "payeeName",
+          "route"
         ],
         "type": "object"
       },
@@ -7753,6 +9432,7 @@
           },
           "defaultPriceMinor": {
             "format": "int64",
+            "maximum": 1000000000000000,
             "minimum": 0,
             "type": [
               "integer",
@@ -8676,6 +10356,294 @@
         ],
         "type": "object"
       },
+      "PatientPaymentDetailDto": {
+        "properties": {
+          "amountMinor": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "appointmentId": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "appointmentStartAt": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "channel": {
+            "type": "string"
+          },
+          "clinicMethod": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "clinicName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "currency": {
+            "type": "string"
+          },
+          "doctorId": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "doctorName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "doctorPhotoUrl": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "hasReceipt": {
+            "type": "boolean"
+          },
+          "isVideo": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "occurredAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "paidAt": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "paidOn": {
+            "type": "string"
+          },
+          "payeeName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "providerCode": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "providerName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "receipt": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PatientReceiptDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "ref": {
+            "type": "string"
+          },
+          "refundDue": {
+            "type": "boolean"
+          },
+          "refundedMinor": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "refunds": {
+            "items": {
+              "$ref": "#/components/schemas/PatientRefundDto"
+            },
+            "type": "array"
+          },
+          "serviceTitle": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "amountMinor",
+          "appointmentId",
+          "channel",
+          "currency",
+          "hasReceipt",
+          "occurredAt",
+          "paidOn",
+          "ref",
+          "refundDue",
+          "refundedMinor",
+          "refunds",
+          "status"
+        ],
+        "type": "object"
+      },
+      "PatientPaymentPageDto": {
+        "properties": {
+          "content": {
+            "items": {
+              "$ref": "#/components/schemas/PatientPaymentRowDto"
+            },
+            "type": "array"
+          },
+          "last": {
+            "type": "boolean"
+          },
+          "number": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "size": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "totalElements": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "totalPages": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "content",
+          "last",
+          "number",
+          "size",
+          "totalElements",
+          "totalPages"
+        ],
+        "type": "object"
+      },
+      "PatientPaymentRowDto": {
+        "properties": {
+          "amountMinor": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "appointmentId": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "channel": {
+            "type": "string"
+          },
+          "clinicMethod": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "clinicName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "currency": {
+            "type": "string"
+          },
+          "doctorName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "doctorPhotoUrl": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "hasReceipt": {
+            "type": "boolean"
+          },
+          "isVideo": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "occurredAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "paidOn": {
+            "type": "string"
+          },
+          "providerCode": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "providerName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ref": {
+            "type": "string"
+          },
+          "refundDue": {
+            "type": "boolean"
+          },
+          "refundedMinor": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "serviceTitle": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "amountMinor",
+          "appointmentId",
+          "channel",
+          "currency",
+          "hasReceipt",
+          "occurredAt",
+          "paidOn",
+          "ref",
+          "refundDue",
+          "refundedMinor",
+          "status"
+        ],
+        "type": "object"
+      },
       "PatientPlanLineDto": {
         "properties": {
           "currency": {
@@ -8979,6 +10947,88 @@
         ],
         "type": "object"
       },
+      "PatientReceiptDto": {
+        "properties": {
+          "contentType": {
+            "type": "string"
+          },
+          "fileName": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "sizeBytes": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "contentType",
+          "fileName",
+          "kind",
+          "sizeBytes"
+        ],
+        "type": "object"
+      },
+      "PatientRefundDto": {
+        "properties": {
+          "amountMinor": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "expectedDaysMax": {
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "expectedDaysMin": {
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "reasonCode": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "refundedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "refundedOn": {
+            "type": "string"
+          },
+          "route": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "amountMinor",
+          "currency",
+          "id",
+          "refundedAt",
+          "refundedOn",
+          "route",
+          "status"
+        ],
+        "type": "object"
+      },
       "PaymentCheckoutDto": {
         "properties": {
           "checkoutUrl": {
@@ -9025,6 +11075,44 @@
         ],
         "type": "object"
       },
+      "PaymentEventDto": {
+        "properties": {
+          "amountMinor": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "byName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "byUserId": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "currency": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "amountMinor",
+          "at",
+          "currency",
+          "type"
+        ],
+        "type": "object"
+      },
       "PaymentHistoryDto": {
         "properties": {
           "amountMinor": {
@@ -9058,6 +11146,12 @@
             "format": "int64",
             "type": "integer"
           },
+          "kind": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "linkedAppointmentId": {
             "format": "int64",
             "type": [
@@ -9087,9 +11181,41 @@
               "null"
             ]
           },
+          "paymentNumber": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "paymentRef": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "recordedAt": {
             "format": "date-time",
             "type": "string"
+          },
+          "recordedByName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "recordedByUserId": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "reference": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "treatmentPlanId": {
             "format": "int64",
@@ -9123,19 +11249,30 @@
           },
           "provider": {
             "type": "string"
+          },
+          "providerName": {
+            "type": "string"
           }
         },
         "required": [
           "amountMinor",
           "currency",
-          "provider"
+          "provider",
+          "providerName"
         ],
         "type": "object"
       },
       "PaymentReq": {
         "properties": {
+          "allowOverpayment": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
           "amountMinor": {
             "format": "int64",
+            "maximum": 1000000000000000,
             "minimum": 1,
             "type": "integer"
           },
@@ -9206,6 +11343,37 @@
           "gateway",
           "id",
           "status"
+        ],
+        "type": "object"
+      },
+      "PaymentTotalsDto": {
+        "properties": {
+          "collectedMinor": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "grossMinor": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "paymentCount": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "refundedMinor": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "collectedMinor",
+          "currency",
+          "grossMinor",
+          "paymentCount",
+          "refundedMinor"
         ],
         "type": "object"
       },
@@ -9456,6 +11624,8 @@
         "properties": {
           "amountMinor": {
             "format": "int64",
+            "maximum": 1000000000000000,
+            "minimum": 0,
             "type": "integer"
           },
           "currency": {
@@ -9529,6 +11699,8 @@
           },
           "consultationPriceMinor": {
             "format": "int64",
+            "maximum": 1000000000000000,
+            "minimum": 0,
             "type": [
               "integer",
               "null"
@@ -9782,8 +11954,15 @@
       },
       "RecordPaymentRequest": {
         "properties": {
+          "allowOverpayment": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
           "amountMinor": {
             "format": "int64",
+            "maximum": 1000000000000000,
             "minimum": 1,
             "type": "integer"
           },
@@ -9832,6 +12011,75 @@
           "currency",
           "method",
           "treatmentPlanId"
+        ],
+        "type": "object"
+      },
+      "RecordRefundRequest": {
+        "properties": {
+          "amountMinor": {
+            "format": "int64",
+            "maximum": 1000000000000000,
+            "minimum": 1,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "note": {
+            "maxLength": 500,
+            "minLength": 0,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reasonCode": {
+            "enum": [
+              "VISIT_CANCELLED",
+              "SERVICE_NOT_PROVIDED",
+              "OVERCHARGE",
+              "PATIENT_COMPLAINT",
+              "OTHER"
+            ],
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "route": {
+            "enum": [
+              "CLINIC",
+              "CARD"
+            ],
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "amountMinor"
+        ],
+        "type": "object"
+      },
+      "RefundRecordedDto": {
+        "properties": {
+          "paymentRef": {
+            "type": "string"
+          },
+          "refundId": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "refundableMinor": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "paymentRef",
+          "refundId",
+          "refundableMinor"
         ],
         "type": "object"
       },
@@ -11003,6 +13251,25 @@
         ],
         "type": "object"
       },
+      "ToApproveSummary": {
+        "properties": {
+          "count": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "totals": {
+            "items": {
+              "$ref": "#/components/schemas/CurrencyTotal"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "count",
+          "totals"
+        ],
+        "type": "object"
+      },
       "TokenResponse": {
         "properties": {
           "forcePasswordReset": {
@@ -11719,6 +13986,7 @@
           },
           "defaultPriceMinor": {
             "format": "int64",
+            "maximum": 1000000000000000,
             "minimum": 0,
             "type": "integer"
           },
@@ -12154,10 +14422,14 @@
           },
           "quantity": {
             "format": "int32",
+            "maximum": 1000,
+            "minimum": 0,
             "type": "integer"
           },
           "unitPriceMinor": {
             "format": "int64",
+            "maximum": 1000000000000000,
+            "minimum": 0,
             "type": [
               "integer",
               "null"
@@ -12178,10 +14450,14 @@
           },
           "quantity": {
             "format": "int32",
+            "maximum": 1000,
+            "minimum": 0,
             "type": "integer"
           },
           "unitPriceMinor": {
             "format": "int64",
+            "maximum": 1000000000000000,
+            "minimum": 0,
             "type": [
               "integer",
               "null"
@@ -16884,6 +19160,245 @@
         ]
       }
     },
+    "/api/clinics/{clinicId}/finance/appointments/{appointmentId}/confirm-payment": {
+      "post": {
+        "operationId": "confirmAppointmentPayment",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "clinicId",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "appointmentId",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Required, 8-128 of [A-Za-z0-9_-] (a UUID); missing is 400 IDEMPOTENCY_KEY_INVALID. The first 2xx answer for the key is replayed for 24 h (header Idempotent-Replayed: true); another path or body with the same key is 409 IDEMPOTENCY_KEY_REUSED, a key still running is 409 IDEMPOTENCY_IN_PROGRESS, a malformed key is 400 IDEMPOTENCY_KEY_INVALID.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfirmAppointmentPaymentRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConfirmAppointmentPaymentResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "appointment-payment-confirm-controller"
+        ]
+      }
+    },
+    "/api/clinics/{clinicId}/finance/appointments/{appointmentId}/not-collected": {
+      "post": {
+        "operationId": "markNotCollected",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "clinicId",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "appointmentId",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Optional, 8-128 of [A-Za-z0-9_-]. When sent, the first 2xx answer for the key is replayed for 24 h. A repeat without a key is harmless: it answers the first mark.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MarkNotCollectedRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotCollectedMarkResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "appointment-payment-not-collected-controller"
+        ]
+      }
+    },
+    "/api/clinics/{clinicId}/finance/approvals": {
+      "get": {
+        "operationId": "approvals",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "clinicId",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "filter",
+            "required": false,
+            "schema": {
+              "default": "ALL",
+              "enum": [
+                "ALL",
+                "TODAY",
+                "UPCOMING",
+                "OVERDUE"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "doctorId",
+            "required": false,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "service",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "size",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApprovalsResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "clinic-approvals-controller"
+        ]
+      }
+    },
+    "/api/clinics/{clinicId}/finance/approvals/count": {
+      "get": {
+        "operationId": "approvalsCount",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "clinicId",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApprovalsCountResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "clinic-approvals-controller"
+        ]
+      }
+    },
     "/api/clinics/{clinicId}/finance/audit": {
       "get": {
         "operationId": "listAudit",
@@ -17039,6 +19554,71 @@
         },
         "tags": [
           "clinic-finance-controller"
+        ]
+      }
+    },
+    "/api/clinics/{clinicId}/finance/insights": {
+      "get": {
+        "operationId": "clinicFinanceInsights",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "clinicId",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "period",
+            "required": false,
+            "schema": {
+              "default": "30d",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "doctorId",
+            "required": false,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "channel",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "currency",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClinicFinanceInsightsDto"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "clinic-finance-insights-controller"
         ]
       }
     },
@@ -17386,6 +19966,309 @@
         },
         "tags": [
           "clinic-finance-controller"
+        ]
+      }
+    },
+    "/api/clinics/{clinicId}/finance/payment-history": {
+      "get": {
+        "operationId": "clinicPaymentHistory",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "clinicId",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "size",
+            "required": false,
+            "schema": {
+              "default": 12,
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "channel",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "doctorId",
+            "required": false,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "period",
+            "required": false,
+            "schema": {
+              "default": "all",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "default": "paidAt",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "dir",
+            "required": false,
+            "schema": {
+              "default": "desc",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClinicPaymentHistoryPageDto"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "clinic-payment-history-controller"
+        ]
+      }
+    },
+    "/api/clinics/{clinicId}/finance/payment-history/{ref}": {
+      "get": {
+        "operationId": "clinicPaymentDetail",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "clinicId",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "ref",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClinicPaymentDetailDto"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "clinic-payment-history-controller"
+        ]
+      }
+    },
+    "/api/clinics/{clinicId}/finance/payment-history/{ref}/receipt": {
+      "get": {
+        "operationId": "downloadClinicPaymentReceipt",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "clinicId",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "ref",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "clinic-payment-receipt-controller"
+        ]
+      },
+      "post": {
+        "operationId": "uploadClinicPaymentReceipt",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "clinicId",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "ref",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "properties": {
+                  "file": {
+                    "format": "binary",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "file"
+                ],
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClinicPaymentReceiptUploadResponse"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "clinic-payment-receipt-controller"
+        ]
+      }
+    },
+    "/api/clinics/{clinicId}/finance/payment-history/{ref}/refunds": {
+      "post": {
+        "operationId": "recordClinicPaymentRefund",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "clinicId",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "ref",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Required, 8-128 of [A-Za-z0-9_-] (a UUID), one per refund intent; missing is 400 IDEMPOTENCY_KEY_INVALID. A retry with the same key and body gets the stored 201 (header Idempotent-Replayed: true); another body with the same key is 409 IDEMPOTENCY_KEY_REUSED, a key still running is 409 IDEMPOTENCY_IN_PROGRESS (read the payment detail again). A new key is a new refund.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordRefundRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefundRecordedDto"
+                }
+              }
+            },
+            "description": "Created"
+          }
+        },
+        "tags": [
+          "clinic-payment-refund-controller"
         ]
       }
     },
@@ -21169,6 +24052,123 @@
         },
         "tags": [
           "patient-message-controller"
+        ]
+      }
+    },
+    "/api/patients/me/payments": {
+      "get": {
+        "operationId": "myPayments",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "filter",
+            "required": false,
+            "schema": {
+              "default": "ALL",
+              "enum": [
+                "ALL",
+                "PAYMENTS",
+                "REFUNDS"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "size",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PatientPaymentPageDto"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "patient-payment-history-controller"
+        ]
+      }
+    },
+    "/api/patients/me/payments/{ref}": {
+      "get": {
+        "operationId": "myPayment",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ref",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PatientPaymentDetailDto"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "patient-payment-history-controller"
+        ]
+      }
+    },
+    "/api/patients/me/payments/{ref}/receipt": {
+      "get": {
+        "operationId": "myPaymentReceipt",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ref",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "patient-payment-history-controller"
         ]
       }
     },

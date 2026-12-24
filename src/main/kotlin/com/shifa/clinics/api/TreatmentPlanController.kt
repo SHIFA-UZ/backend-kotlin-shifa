@@ -30,16 +30,21 @@ import com.shifa.clinics.api.dto.UpsertCatalogItemRequest
 import com.shifa.clinics.application.ClinicAccessService
 import com.shifa.clinics.application.ClinicCatalogService
 import com.shifa.clinics.application.ClinicFinanceLedgerService
+import com.shifa.clinics.application.DeskPaymentAccess
+import com.shifa.clinics.application.DeskPaymentCommand
+import com.shifa.clinics.application.DeskPaymentService
 import com.shifa.clinics.application.TreatmentPlanFinanceService
 import com.shifa.clinics.application.TreatmentPlanFulfillmentService
+import com.shifa.clinics.application.isSettlement
 import com.shifa.clinics.domain.InstallmentPlan
 import com.shifa.clinics.domain.TreatmentPlan
 import com.shifa.clinics.domain.TreatmentPlanCatalogItem
 import com.shifa.clinics.domain.TreatmentPlanLine
-import com.shifa.clinics.domain.TreatmentPlanPayment
 import com.shifa.notifications.domain.Notification
 import com.shifa.shared.CodedStatusException
 import com.shifa.shared.ErrorCode
+import com.shifa.shared.api.MAX_AMOUNT_MINOR
+import com.shifa.shared.api.requireWithin
 import jakarta.validation.Valid
 import java.time.Instant
 import java.time.OffsetDateTime
@@ -80,6 +85,7 @@ class TreatmentPlanController(
     private val financeAccess: com.shifa.clinics.application.ClinicFinanceAccessService,
     private val installmentService: com.shifa.clinics.application.InstallmentService,
     private val auditService: com.shifa.clinics.application.ClinicFinanceAuditService,
+    private val deskPayments: DeskPaymentService,
 ) {
 
     data class AppointmentSummaryDto(
@@ -149,8 +155,10 @@ class TreatmentPlanController(
         val visits =
             visitCount
                 ?: linesRepo.countDistinctLinkedAppointmentsByPlanId(plan.id).toInt()
-        val linesTotal = lineRows.count { it.status != TreatmentPlanLine.LineStatus.CANCELLED }
-        val linesCompleted = lineRows.count { it.status == TreatmentPlanLine.LineStatus.COMPLETED }
+        // Settlement lines are not editable plan lines (see toDetail): the counts leave them out, the total keeps them.
+        val editable = lineRows.filter { !it.isSettlement() }
+        val linesTotal = editable.count { it.status != TreatmentPlanLine.LineStatus.CANCELLED }
+        val linesCompleted = editable.count { it.status == TreatmentPlanLine.LineStatus.COMPLETED }
         val patientName = plan.patient.fullName.trim().takeIf { it.isNotEmpty() }
         val doctor = plan.attendingDoctor
         val doctorName = doctor?.let { "${it.firstName} ${it.lastName}".trim() }
@@ -244,6 +252,7 @@ class TreatmentPlanController(
             clinicAccess.assertCanViewDoctorCalendar(principal, d.id!!)
             d
         }
+        requireWithin(row.quantity * row.unitPriceMinor, MAX_AMOUNT_MINOR, "unitPriceMinor") // the line total, so plan sums cannot overflow
         val line = TreatmentPlanLine(
             plan = plan,
             catalogItem = catalog,
@@ -289,7 +298,8 @@ class TreatmentPlanController(
                 scheduleRows = schedule,
             )
         }
-        val lines = linesRepo.findByPlan_IdOrderBySortOrderAscIdAsc(plan.id).map { toLineDetail(it) }
+        // Settlement lines stay out of the editable lines, so a client that sends them back cannot duplicate them.
+        val lines = linesRepo.findByPlan_IdOrderBySortOrderAscIdAsc(plan.id).filter { !it.isSettlement() }.map { toLineDetail(it) }
         return TreatmentPlanDetailDto(
             summary = toSummary(plan),
             lines = lines,
@@ -626,7 +636,7 @@ class TreatmentPlanController(
     fun patchCatalogItem(
         @AuthenticationPrincipal principal: Any,
         @PathVariable catalogItemId: Long,
-        @RequestBody body: PatchCatalogItemRequest,
+        @RequestBody @Valid body: PatchCatalogItemRequest,
     ): CatalogItemDto {
         val item = catalogRepo.findById(catalogItemId).orElseThrow {
             ResponseStatusException(HttpStatus.NOT_FOUND, "Catalog item not found")
@@ -769,8 +779,12 @@ class TreatmentPlanController(
 
         val user = users.findById(clinicAccess.resolveBookingActorUserId(principal)).orElse(null)
         req.initialPayment?.let { p ->
-            val payment = financeService.recordPaymentAndSync(plan.id, p.amountMinor, p.currency, p.method, p.memo?.trim(), user)
-            user?.let { auditService.log(plan.clinic, it, "RECORD_PAYMENT", "TREATMENT_PLAN_PAYMENT", payment.id) }
+            deskPayments.record(
+                DeskPaymentCommand(
+                    principal, DeskPaymentAccess.FINANCE_ROUTE, plan.id, p.amountMinor, p.currency, p.method, p.memo,
+                    allowOverpayment = p.allowOverpayment,
+                ),
+            )
         }
         req.installments?.let { composeInstallments(plan, it, user) }
         req.status?.let { plan.status = it }
@@ -1079,6 +1093,7 @@ class TreatmentPlanController(
 
     @PostMapping("/{planId}/link-appointments")
     @Transactional
+    @Suppress("LoopWithTooManyJumpStatements") // the settlement skip is a second `continue` in the legacy loop
     fun linkAppointments(
         @AuthenticationPrincipal principal: Any,
         @PathVariable planId: Long,
@@ -1095,6 +1110,7 @@ class TreatmentPlanController(
                 ResponseStatusException(HttpStatus.NOT_FOUND, "Line not found")
             }
             if (line.plan.id != planId) throw ResponseStatusException(HttpStatus.BAD_REQUEST, "Line not on this plan")
+            if (line.isSettlement()) continue // a settlement line keeps its visit
 
             val oldAppt = line.linkedAppointment
             oldAppt?.let { a ->
@@ -1125,7 +1141,13 @@ class TreatmentPlanController(
 
         plan.updatedAt = OffsetDateTime.now()
         plans.save(plan)
-        notifyPatient(plan, Notification.Type.TREATMENT_PLAN_UPDATED, "Treatment plan updated", "Your clinic linked visits to your treatment plan.")
+        notifyPatient(
+            plan,
+            Notification.Type.TREATMENT_PLAN_UPDATED,
+            "Treatment plan updated",
+            "Your clinic linked visits to your treatment plan.",
+            afterCommit = true,
+        )
         return toDetail(plans.findById(planId).orElseThrow())
     }
 
@@ -1134,7 +1156,7 @@ class TreatmentPlanController(
     fun replaceLines(
         @AuthenticationPrincipal principal: Any,
         @PathVariable planId: Long,
-        @RequestBody body: List<LineReq>,
+        @RequestBody @Valid body: List<LineReq>,
     ): TreatmentPlanSummaryDto {
         val plan = plans.findById(planId).orElseThrow {
             ResponseStatusException(HttpStatus.NOT_FOUND, "Plan not found")
@@ -1143,6 +1165,7 @@ class TreatmentPlanController(
         clinicAccess.assertPatientVisible(principal, plan.patient.id!!)
 
         linesRepo.findByPlan_IdOrderBySortOrderAscIdAsc(planId).forEach { line ->
+            if (line.isSettlement()) return@forEach
             line.linkedAppointment?.let { a ->
                 if (a.linkedTreatmentPlanLine?.id == line.id) {
                     a.linkedTreatmentPlanLine = null
@@ -1158,7 +1181,13 @@ class TreatmentPlanController(
         plan.updatedAt = OffsetDateTime.now()
         plans.save(plan)
         financeService.recalculatePlanTotals(planId)
-        notifyPatient(plan, Notification.Type.TREATMENT_PLAN_UPDATED, "Treatment plan updated", "Your clinic updated your treatment plan. Please review payment details in the app.")
+        notifyPatient(
+            plan,
+            Notification.Type.TREATMENT_PLAN_UPDATED,
+            "Treatment plan updated",
+            "Your clinic updated your treatment plan. Please review payment details in the app.",
+            afterCommit = true,
+        )
         return toSummary(plans.findById(planId).orElseThrow())
     }
 
@@ -1234,7 +1263,8 @@ class TreatmentPlanController(
         @PathVariable planId: Long,
         @RequestBody @Valid body: PatchPlanStatusRequest,
     ): TreatmentPlanSummaryDto {
-        val plan = plans.findById(planId).orElseThrow {
+        // Row lock, then a fresh read: the whole-row save below must not write back totals a payment committed meanwhile.
+        val plan = plans.findByIdForUpdate(planId).orElseThrow {
             ResponseStatusException(HttpStatus.NOT_FOUND, "Plan not found")
         }
         clinicAccess.assertPrincipalMayAccessClinic(principal, plan.clinic.id!!)
@@ -1426,6 +1456,7 @@ class TreatmentPlanController(
                 if (line.plan.id != planId) {
                     throw ResponseStatusException(HttpStatus.BAD_REQUEST, "Line does not belong to this plan")
                 }
+                if (line.isSettlement()) return@let
                 line.linkedAppointment = savedAppt
                 linesRepo.save(line)
                 savedAppt.linkedTreatmentPlanLine = line
@@ -1485,21 +1516,21 @@ class TreatmentPlanController(
         }
         clinicAccess.assertPrincipalMayAccessClinic(principal, plan.clinic.id!!)
         clinicAccess.assertPatientVisible(principal, plan.patient.id!!)
-        val uid = clinicAccess.resolveBookingActorUserId(principal)
-        val user = users.findById(uid).orElse(null)
-        paymentsRepo.save(
-            TreatmentPlanPayment(
-                plan = plan,
+        // Same access rule as always (no finance check, C4); the recorder repeats it under the plan lock.
+        deskPayments.record(
+            DeskPaymentCommand(
+                principal = principal,
+                access = DeskPaymentAccess.PLAN_ROUTE,
+                planId = planId,
                 amountMinor = body.amountMinor,
                 currency = body.currency,
                 method = body.method,
-                memo = body.memo?.trim(),
-                recordedByUser = user,
+                memo = body.memo,
+                allowOverpayment = body.allowOverpayment,
             ),
         )
         plan.updatedAt = OffsetDateTime.now()
         plans.save(plan)
-        financeService.recalculatePlanTotals(planId)
         val refreshedPlan = plans.findById(planId).orElseThrow()
         val owed = refreshedPlan.remainingAmountMinor
         if (owed > 0) {
@@ -1508,6 +1539,7 @@ class TreatmentPlanController(
                 Notification.Type.TREATMENT_PLAN_PAYMENT_REMINDER,
                 "Payment pending",
                 "You have an outstanding balance on your treatment plan. You can pay online in the app.",
+                afterCommit = true,
             )
         }
         return toSummary(plan)

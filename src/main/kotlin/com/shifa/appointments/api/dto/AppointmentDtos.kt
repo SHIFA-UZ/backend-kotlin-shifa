@@ -1,5 +1,9 @@
 package com.shifa.appointments.api.dto
 
+import com.shifa.shared.api.MAX_AMOUNT_MINOR
+import com.shifa.shared.api.MAX_LINE_QUANTITY
+import jakarta.validation.constraints.Max
+import jakarta.validation.constraints.Min
 
 /** Consultation notes for this appointment (e.g. saved Shifa AI drafts). Shown in appointment documentation with
  * "From Shifa AI" badge when source == AI_DRAFT. */
@@ -51,8 +55,8 @@ data class CompleteAppointmentRequest(
 
 data class VisitChargeLineReq(
     val catalogItemId: Long,
-    val quantity: Int = 1,
-    val unitPriceMinor: Long? = null,
+    @field:Min(0) @field:Max(MAX_LINE_QUANTITY) val quantity: Int = 1,
+    @field:Min(0) @field:Max(MAX_AMOUNT_MINOR) val unitPriceMinor: Long? = null,
 )
 
 data class CompleteAppointmentResponse(

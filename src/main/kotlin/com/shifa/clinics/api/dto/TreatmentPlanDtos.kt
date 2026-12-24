@@ -4,10 +4,15 @@ import com.shifa.clinics.api.TreatmentPlanController.LineDetailDto
 import com.shifa.clinics.domain.TreatmentPlan
 import com.shifa.clinics.domain.TreatmentPlanLine
 import com.shifa.clinics.domain.TreatmentPlanPayment
+import com.shifa.shared.api.MAX_AMOUNT_MINOR
+import com.shifa.shared.api.MAX_LINE_QUANTITY
+import com.shifa.shared.api.WholeMinorUnits
 import jakarta.validation.Valid
+import jakarta.validation.constraints.Max
 import jakarta.validation.constraints.Min
 import jakarta.validation.constraints.NotBlank
 import jakarta.validation.constraints.NotNull
+import tools.jackson.databind.annotation.JsonDeserialize
 import java.time.LocalDate
 
 
@@ -61,7 +66,7 @@ data class UpsertCatalogItemRequest(
     @field:NotNull val clinicId: Long,
     val code: String?,
     @field:NotBlank val title: String,
-    @field:Min(0) val defaultPriceMinor: Long,
+    @field:Min(0) @field:Max(MAX_AMOUNT_MINOR) val defaultPriceMinor: Long,
     val currency: String = "UZS",
     val active: Boolean = true,
     val sortOrder: Int = 0,
@@ -72,7 +77,7 @@ data class UpsertCatalogItemRequest(
 data class PatchCatalogItemRequest(
     val code: String? = null,
     val title: String? = null,
-    @field:Min(0) val defaultPriceMinor: Long? = null,
+    @field:Min(0) @field:Max(MAX_AMOUNT_MINOR) val defaultPriceMinor: Long? = null,
     val currency: String? = null,
     val active: Boolean? = null,
     val sortOrder: Int? = null,
@@ -152,7 +157,7 @@ data class FulfillPlanRequest(val lineIds: List<Long>)
 
 data class AppendLinesRequest(
     val appointmentId: Long? = null,
-    val lines: List<LineReq>,
+    @field:Valid val lines: List<LineReq>,
 )
 
 /** One appointment linked to a comprehensive treatment plan (past, upcoming, or cancelled). */
@@ -177,9 +182,9 @@ data class PlanVisitDto(
 data class LineReq(
     val catalogItemId: Long?,
     @field:NotBlank val title: String,
-    @field:Min(1) val quantity: Int,
-    @field:Min(0) val unitPriceMinor: Long,
-    @field:Min(0) val discountMinor: Long = 0,
+    @field:Min(1) @field:Max(MAX_LINE_QUANTITY) val quantity: Int,
+    @field:Min(0) @field:Max(MAX_AMOUNT_MINOR) val unitPriceMinor: Long,
+    @field:Min(0) @field:Max(MAX_AMOUNT_MINOR) val discountMinor: Long = 0,
     val currency: String = "UZS",
     val sortOrder: Int = 0,
     val linkedAppointmentId: Long? = null,
@@ -234,10 +239,12 @@ data class PatchPlanStatusRequest(val status: TreatmentPlan.Status)
 data class LinkAppointmentReq(val lineId: Long, val appointmentId: Long?)
 
 data class PaymentReq(
-    @field:Min(1) val amountMinor: Long,
+    @field:Min(1) @field:Max(MAX_AMOUNT_MINOR) @JsonDeserialize(using = WholeMinorUnits::class) val amountMinor: Long,
     val currency: String = "UZS",
     @field:NotNull val method: TreatmentPlanPayment.PaymentMethod,
     val memo: String?,
+    /** Absent: an amount above the outstanding balance is accepted (audited); false: refused with 409; true: accepted. */
+    val allowOverpayment: Boolean? = null,
 )
 
 data class PlanDoctorLocationDto(
@@ -280,7 +287,7 @@ data class ComposePlanSlotReq(
  * [startDate]), else the outstanding amount itself is split. A mismatch is 400 `INSTALLMENTS_MISMATCH`.
  */
 data class ComposePlanInstallmentsReq(
-    val totalAmountMinor: Long? = null,
+    @field:Max(MAX_AMOUNT_MINOR) @JsonDeserialize(using = WholeMinorUnits::class) val totalAmountMinor: Long? = null,
     val currency: String = "UZS",
     @field:Min(2) val numInstallments: Int = 2,
     val frequency: String = "MONTHLY",

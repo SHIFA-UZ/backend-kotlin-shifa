@@ -5,6 +5,8 @@ import com.shifa.clinics.infrastructure.TreatmentPlanRepository
 import java.time.OffsetDateTime
 import java.util.Optional
 import org.springframework.stereotype.Service
+import org.springframework.transaction.annotation.Propagation
+import org.springframework.transaction.annotation.Transactional
 
 /**
  * The feature's door to TreatmentPlan records for its controllers and for other features (roadmap Phase 5 step 4):
@@ -22,5 +24,10 @@ class TreatmentPlans(private val repo: TreatmentPlanRepository) {
     fun findMaxUpdatedAtByAttendingDoctorId(doctorId: Long): OffsetDateTime? = repo.findMaxUpdatedAtByAttendingDoctorId(doctorId)
     fun listByAttendingDoctorCreatedBetween(doctorId: Long, start: OffsetDateTime, endExclusive: OffsetDateTime): List<TreatmentPlan> = repo.listByAttendingDoctorCreatedBetween(doctorId, start, endExclusive)
     fun findById(id: Long): Optional<TreatmentPlan> = repo.findById(id)
+
+    /** Row lock, then a fresh read; only inside the caller's transaction, which holds the lock to its end. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    fun findByIdForUpdate(id: Long): Optional<TreatmentPlan> = repo.findByIdForUpdate(id)
+
     fun save(entity: TreatmentPlan): TreatmentPlan = repo.save(entity)
 }

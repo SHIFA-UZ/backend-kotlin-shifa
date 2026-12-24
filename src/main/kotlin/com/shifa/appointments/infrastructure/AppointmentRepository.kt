@@ -464,4 +464,34 @@ interface AppointmentRepository : JpaRepository<Appointment, Long> {
         @Param("since") since: Instant,
         pageable: org.springframework.data.domain.Pageable,
     ): List<Array<Any>>
+
+    /**
+     * The approvals queue of a clinic (finance BE-W9): pay-in-clinic visits with a price, of the clinic by the shared
+     * clinic rule (`AppointmentPaymentRules.isClinicVisit`: practice clinic and (a) own membership began first or (b) no
+     * membership of another clinic did; `active` is not tested, as there), without a "not collected" mark.
+     * `ClinicMembership` and `AppointmentPaymentNotCollected` are entities of `clinics`, named in the query text only.
+     */
+    @Query(
+        """
+        SELECT a FROM Appointment a JOIN FETCH a.doctor d JOIN FETCH a.patient
+        WHERE d.practiceClinic.id = :clinicId
+          AND a.paymentStatus = 'PAY_IN_CLINIC'
+          AND a.status IN :statuses
+          AND a.paymentAmountMinor > 0
+          AND a.paymentCurrency IS NOT NULL AND TRIM(a.paymentCurrency) <> ''
+          AND (
+              EXISTS (
+                  SELECT 1 FROM ClinicMembership m
+                  WHERE m.user.id = d.user.id AND m.clinic.id = :clinicId AND m.createdAt <= a.createdAt
+              )
+              OR NOT EXISTS (
+                  SELECT 1 FROM ClinicMembership o
+                  WHERE o.user.id = d.user.id AND o.clinic.id <> :clinicId AND o.createdAt <= a.createdAt
+              )
+          )
+          AND NOT EXISTS (SELECT 1 FROM AppointmentPaymentNotCollected n WHERE n.appointment.id = a.id)
+        ORDER BY a.startAt ASC, a.id ASC
+        """,
+    )
+    fun findAwaitingClinicPayment(clinicId: Long, statuses: Collection<Appointment.Status>, pageable: Pageable): List<Appointment>
 }

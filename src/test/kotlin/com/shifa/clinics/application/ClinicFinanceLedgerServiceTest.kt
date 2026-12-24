@@ -43,6 +43,7 @@ class ClinicFinanceLedgerServiceTest {
         planId: Long,
         amountMinor: Long,
         linkedAppt: Appointment? = null,
+        settlement: Boolean = false,
     ): TreatmentPlanPayment {
         val plan = mock(TreatmentPlan::class.java)
         `when`(plan.id).thenReturn(planId)
@@ -50,6 +51,7 @@ class ClinicFinanceLedgerServiceTest {
         `when`(payment.plan).thenReturn(plan)
         `when`(payment.amountMinor).thenReturn(amountMinor)
         `when`(payment.linkedAppointment).thenReturn(linkedAppt)
+        if (settlement) `when`(payment.kind).thenReturn(TreatmentPlanPayment.KIND_APPOINTMENT_SETTLEMENT)
         return payment
     }
 
@@ -295,5 +297,247 @@ class ClinicFinanceLedgerServiceTest {
         assertEquals(600L, split.clinicShareGrossMinor)
         assertEquals(300L, split.doctorShareCollectedMinor)
         assertEquals(450L, split.clinicShareCollectedMinor)
+    }
+
+    // --- Settlements (a confirmed pay-in-clinic visit: one settlement line and one settlement payment) ---
+
+    private fun visit(id: Long, doctorId: Long = 16L): Appointment {
+        val doctor = mock(DoctorProfile::class.java)
+        `when`(doctor.id).thenReturn(doctorId)
+        val patient = mock(PatientProfile::class.java)
+        `when`(patient.id).thenReturn(1L)
+        val appt = mock(Appointment::class.java)
+        `when`(appt.id).thenReturn(id)
+        `when`(appt.doctor).thenReturn(doctor)
+        `when`(appt.patient).thenReturn(patient)
+        return appt
+    }
+
+    private fun plan(id: Long): TreatmentPlan = mock(TreatmentPlan::class.java).also { `when`(it.id).thenReturn(id) }
+
+    private fun line(
+        appt: Appointment,
+        plan: TreatmentPlan,
+        amountMinor: Long,
+        settlement: Boolean = false,
+        currency: String = "UZS",
+        assignedDoctorId: Long? = null,
+    ): TreatmentPlanLine {
+        val line = mock(TreatmentPlanLine::class.java)
+        `when`(line.linkedAppointment).thenReturn(appt)
+        `when`(line.plan).thenReturn(plan)
+        `when`(line.unitPriceMinor).thenReturn(amountMinor)
+        `when`(line.quantity).thenReturn(1)
+        `when`(line.discountMinor).thenReturn(0L)
+        `when`(line.currency).thenReturn(currency)
+        if (settlement) `when`(line.origin).thenReturn(TreatmentPlanLine.ORIGIN_APPOINTMENT_SETTLEMENT)
+        assignedDoctorId?.let { id ->
+            val doctor = mock(DoctorProfile::class.java)
+            `when`(doctor.id).thenReturn(id)
+            `when`(line.assignedDoctor).thenReturn(doctor)
+        }
+        return line
+    }
+
+    /** Stubs the plan's lines and payments for both the single-plan and the bulk loaders. */
+    private fun stubPlan(plan: TreatmentPlan, lines: List<TreatmentPlanLine>, payments: List<TreatmentPlanPayment>) {
+        `when`(linesRepo.findByPlan_IdOrderBySortOrderAscIdAsc(plan.id)).thenReturn(lines)
+        `when`(paymentsRepo.findByPlan_IdOrderByRecordedAtAsc(plan.id)).thenReturn(payments)
+    }
+
+    /** The bulk loader answers only the payments of the plans it was asked for. */
+    private fun stubBulkPayments(payments: List<TreatmentPlanPayment>) {
+        `when`(paymentsRepo.findByPlanIdsOrderByRecordedAtAsc(anyCollection())).thenAnswer { inv ->
+            val planIds = inv.getArgument<Collection<Long>>(0)
+            payments.filter { it.plan.id in planIds }
+        }
+    }
+
+    private fun stubLedger(lines: List<TreatmentPlanLine>, payments: List<TreatmentPlanPayment>) {
+        `when`(linesRepo.findAllLinesForClinicLedger(1L)).thenReturn(lines)
+        stubBulkPayments(payments)
+    }
+
+    @Test
+    fun `a settlement adds its amount to the visit's total and collected`() {
+        val p = plan(1L)
+        val s = visit(201L)
+        val settled = line(s, p, 100L, settlement = true)
+        stubPlan(p, listOf(settled), listOf(mockPayment(p.id, 100L, s, settlement = true)))
+
+        val finance = service.visitLedgerFinance(201L, listOf(settled))
+
+        assertEquals(100L, finance.visitTotalMinor)
+        assertEquals(100L, finance.visitCollectedMinor)
+        assertEquals("PAID", finance.paymentStatus)
+    }
+
+    @Test
+    fun `a settlement does not change another visit's share of unlinked payments`() {
+        val p = plan(1L)
+        val v1 = visit(101L)
+        val s = visit(201L)
+        val charge = line(v1, p, 100L)
+        val unlinked = mockPayment(p.id, 100L)
+        stubPlan(p, listOf(charge), listOf(unlinked))
+        assertEquals(100L, service.visitLedgerFinance(101L, listOf(charge)).visitCollectedMinor)
+
+        val settled = line(s, p, 100L, settlement = true)
+        stubPlan(p, listOf(charge, settled), listOf(unlinked, mockPayment(p.id, 100L, s, settlement = true)))
+
+        assertEquals(100L, service.visitLedgerFinance(101L, listOf(charge)).visitCollectedMinor)
+        assertEquals(100L, service.visitLedgerFinance(201L, listOf(settled)).visitCollectedMinor)
+    }
+
+    @Test
+    fun `a settlement and an unpaid charge on the same visit`() {
+        val p = plan(1L)
+        val s = visit(201L)
+        val lines = listOf(line(s, p, 100L, settlement = true), line(s, p, 50L))
+        stubPlan(p, lines, listOf(mockPayment(p.id, 100L, s, settlement = true)))
+
+        val finance = service.visitLedgerFinance(201L, lines)
+
+        assertEquals(150L, finance.visitTotalMinor)
+        assertEquals(100L, finance.visitCollectedMinor)
+        assertEquals("PARTIAL", finance.paymentStatus)
+    }
+
+    @Test
+    fun `a settlement and a charge paid by a linked payment`() {
+        val p = plan(1L)
+        val s = visit(201L)
+        val lines = listOf(line(s, p, 100L, settlement = true), line(s, p, 50L))
+        stubPlan(p, lines, listOf(mockPayment(p.id, 100L, s, settlement = true), mockPayment(p.id, 50L, s)))
+
+        val finance = service.visitLedgerFinance(201L, lines)
+
+        assertEquals(150L, finance.visitTotalMinor)
+        assertEquals(150L, finance.visitCollectedMinor)
+        assertEquals("PAID", finance.paymentStatus)
+    }
+
+    @Test
+    fun `unlinked payments are split over ordinary lines only`() {
+        val p = plan(1L)
+        val s = visit(201L)
+        val v2 = visit(102L)
+        val settled = line(s, p, 100L, settlement = true)
+        val charge = line(v2, p, 100L)
+        val payments = listOf(mockPayment(p.id, 100L, s, settlement = true), mockPayment(p.id, 100L))
+        stubPlan(p, listOf(settled, charge), payments)
+        stubLedger(listOf(settled, charge), payments)
+
+        assertEquals(100L, service.visitLedgerFinance(102L, listOf(charge)).visitCollectedMinor)
+        val visits = service.visitFinanceTotals(1L, null, null, null).associateBy { it.appointmentId }
+        assertEquals(100L, visits.getValue(102L).collectedMinor)
+        assertEquals(100L, visits.getValue(201L).collectedMinor)
+    }
+
+    @Test
+    fun `a settlement in another plan than the visit's charges is still counted`() {
+        val a = plan(1L)
+        val b = plan(2L)
+        val s = visit(201L)
+        val charge = line(s, a, 50L)
+        val settled = line(s, b, 100L, settlement = true)
+        val settlementPayment = mockPayment(b.id, 100L, s, settlement = true)
+        stubPlan(a, listOf(charge), emptyList())
+        stubPlan(b, listOf(settled), listOf(settlementPayment))
+        stubLedger(listOf(charge, settled), listOf(settlementPayment))
+
+        val finance = service.visitLedgerFinance(201L, listOf(charge, settled))
+        assertEquals(150L, finance.visitTotalMinor)
+        assertEquals(100L, finance.visitCollectedMinor)
+        val total = service.visitFinanceTotals(1L, null, null, null).single()
+        assertEquals(150L, total.grossMinor)
+        assertEquals(100L, total.collectedMinor)
+    }
+
+    @Test
+    fun `a visit's figures leave out lines in another currency`() {
+        val uzs = plan(1L)
+        val usd = plan(2L)
+        val s = visit(201L)
+        val charge = line(s, uzs, 100L)
+        val settledUsd = line(s, usd, 10L, settlement = true, currency = "USD")
+        stubPlan(uzs, listOf(charge), emptyList())
+        stubPlan(usd, listOf(settledUsd), listOf(mockPayment(usd.id, 10L, s, settlement = true)))
+
+        val mixed = service.visitLedgerFinance(201L, listOf(charge, settledUsd))
+        assertEquals(100L, mixed.visitTotalMinor)
+        assertEquals(0L, mixed.visitCollectedMinor)
+
+        val settledUzs = line(s, uzs, 10L, settlement = true)
+        stubPlan(uzs, listOf(charge, settledUzs), listOf(mockPayment(uzs.id, 10L, s, settlement = true)))
+        val same = service.visitLedgerFinance(201L, listOf(charge, settledUzs))
+        assertEquals(110L, same.visitTotalMinor)
+        assertEquals(10L, same.visitCollectedMinor)
+    }
+
+    @Test
+    fun `month metrics count the settlement once`() {
+        val from = Instant.parse("2026-06-01T00:00:00Z")
+        val to = Instant.parse("2026-07-01T00:00:00Z")
+        val p = plan(1L)
+        val v1 = visit(101L)
+        val s = visit(201L)
+        val charge = line(v1, p, 100L)
+        val settled = line(s, p, 100L, settlement = true)
+        val payments = listOf(mockPayment(p.id, 100L), mockPayment(p.id, 100L, s, settlement = true))
+        stubPlan(p, listOf(charge, settled), payments)
+        `when`(linesRepo.findLinesForClinicLedgerInRange(1L, from, to)).thenReturn(listOf(charge, settled))
+        stubBulkPayments(payments)
+
+        val metrics = service.monthScopedDashboardMetrics(1L, from, to, null)
+
+        assertEquals(200L, metrics.totalRevenueMinor)
+        assertEquals(200L, metrics.totalExpectedMinor)
+        assertEquals(0L, metrics.outstandingMinor)
+    }
+
+    @Test
+    fun `earnings give the whole settlement to its own line`() {
+        val p = plan(1L)
+        val s = visit(201L, doctorId = 16L)
+        val settled = line(s, p, 100L, settlement = true)
+        val payments = listOf(mockPayment(p.id, 100L, s, settlement = true))
+        val sameDoctor = listOf(settled, line(s, p, 50L))
+        stubPlan(p, sameDoctor, payments)
+        stubLedger(sameDoctor, payments)
+        assertEquals(100L, service.doctorEarnings(1L, null, null, null).single().collectedMinor)
+
+        val twoDoctors = listOf(settled, line(s, p, 50L, assignedDoctorId = 17L))
+        stubPlan(p, twoDoctors, payments)
+        stubLedger(twoDoctors, payments)
+        val byDoctor = service.doctorEarnings(1L, null, null, null).associateBy { it.doctorProfileId }
+        assertEquals(100L, byDoctor.getValue(16L).collectedMinor)
+        assertEquals(0L, byDoctor.getValue(17L).collectedMinor)
+        assertEquals(50L, byDoctor.getValue(17L).grossMinor)
+    }
+
+    @Test
+    fun `earnings give a large settlement in full without overflow`() {
+        val p = plan(1L)
+        val s = visit(201L)
+        val big = 3_100_000_000L
+        val lines = listOf(line(s, p, big, settlement = true))
+        val payments = listOf(mockPayment(p.id, big, s, settlement = true))
+        stubPlan(p, lines, payments)
+        stubLedger(lines, payments)
+
+        assertEquals(big, service.doctorEarnings(1L, null, null, null).single().collectedMinor)
+    }
+
+    @Test
+    fun `earnings still reconcile with visit totals`() {
+        val p = plan(1L)
+        val s = visit(201L)
+        val lines = listOf(line(s, p, 100L, settlement = true), line(s, p, 50L, assignedDoctorId = 17L))
+        val payments = listOf(mockPayment(p.id, 100L, s, settlement = true))
+        stubPlan(p, lines, payments)
+        stubLedger(lines, payments)
+
+        assertTrue(service.doctorEarningsReconcileWithVisitTotals(1L, null, null, null))
     }
 }

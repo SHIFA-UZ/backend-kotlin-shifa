@@ -1,13 +1,25 @@
 package com.shifa.clinics.infrastructure
 
 import com.shifa.clinics.domain.InstallmentItem
+import jakarta.persistence.LockModeType
 import org.springframework.data.jpa.repository.JpaRepository
+import org.springframework.data.jpa.repository.Lock
 import org.springframework.data.jpa.repository.Query
 import org.springframework.data.repository.query.Param
 import java.time.LocalDate
 import java.time.OffsetDateTime
+import java.util.Optional
 
 interface InstallmentItemRepository : JpaRepository<InstallmentItem, Long> {
+
+    /** The item's treatment plan id without loading the item (it must first be loaded under its lock). */
+    @Query("SELECT i.installmentPlan.treatmentPlan.id FROM InstallmentItem i WHERE i.id = :itemId")
+    fun findTreatmentPlanIdByItemId(@Param("itemId") itemId: Long): Long?
+
+    /** Row lock, taken after the plan's (the gateway path's order: plan payment, then the instalment). */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT i FROM InstallmentItem i WHERE i.id = :id")
+    fun findByIdForUpdate(@Param("id") id: Long): Optional<InstallmentItem>
 
     fun findByInstallmentPlan_IdOrderBySequenceNumberAsc(installmentPlanId: Long): List<InstallmentItem>
 

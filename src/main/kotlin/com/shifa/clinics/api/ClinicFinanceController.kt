@@ -17,9 +17,13 @@ import com.shifa.clinics.api.dto.PatchInstallmentItemRequest
 import com.shifa.clinics.api.dto.PaymentHistoryDto
 import com.shifa.clinics.api.dto.RecordPaymentRequest
 import com.shifa.clinics.application.ClinicAccessService
+import com.shifa.clinics.application.ClinicActorNames
 import com.shifa.clinics.application.ClinicFinanceAccessService
 import com.shifa.clinics.application.ClinicFinanceAuditService
 import com.shifa.clinics.application.ClinicFinanceLedgerService
+import com.shifa.clinics.application.DeskPaymentAccess
+import com.shifa.clinics.application.DeskPaymentCommand
+import com.shifa.clinics.application.DeskPaymentService
 import com.shifa.clinics.application.InstallmentService
 import com.shifa.clinics.application.TreatmentPlanFinanceService
 import com.shifa.clinics.domain.FinancialRecord
@@ -66,6 +70,8 @@ class ClinicFinanceController(
     private val users: com.shifa.auth.application.Users,
     private val auditLogs: com.shifa.clinics.application.ClinicFinanceAuditLogs,
     private val notificationService: com.shifa.notifications.application.NotificationService,
+    private val deskPayments: DeskPaymentService,
+    private val actorNames: ClinicActorNames,
 ) {
 
     // --- DTOs ---
@@ -250,9 +256,10 @@ class ClinicFinanceController(
             if (appt.releasesSlot()) continue
             val patientId = appt.patient.id ?: continue
             if (patientFilter != null && patientId !in patientFilter) continue
-            val lines = linesRepo.findByLinkedAppointment_Id(apptId)
+            // This clinic's lines only: a settlement of the visit may sit in another clinic's plan.
+            val lines = linesRepo.findByLinkedAppointment_Id(apptId).filter { it.plan.clinic.id == clinicId }
             if (lines.isEmpty()) continue
-            planIds += lines.first().plan.id
+            planIds += lines.map { it.plan.id }
             prepared += PreparedRow(appt, lines)
         }
         val paymentsByPlanId =
@@ -365,6 +372,7 @@ class ClinicFinanceController(
         } else {
             auditLogs.findByClinic_IdOrderByCreatedAtDesc(clinicId, pageable)
         }
+        val names = HashMap<Long, String?>()
         return mapOf(
             "content" to result.content.map {
                 FinanceAuditLogDto(
@@ -374,6 +382,8 @@ class ClinicFinanceController(
                     entityId = it.entityId,
                     details = it.details,
                     createdAt = it.createdAt,
+                    actorUserId = it.user.id,
+                    actorName = actorName(it.user, names),
                 )
             },
             "totalElements" to result.totalElements,
@@ -606,32 +616,21 @@ class ClinicFinanceController(
                 appt
             }
 
-        val uid = clinicAccess.resolveBookingActorUserId(principal)
-        val user = users.findById(uid).orElse(null)
-
-        // The record must be this clinic's and this patient's: an id from another clinic would be marked paid.
-        val fr = req.financialRecordId?.let {
-            financialRecords.findById(it)
-                .filter { r -> r.clinic.id == clinicId && r.patient.id == plan.patient.id }
-                .orElseThrow { ResponseStatusException(HttpStatus.NOT_FOUND, "Financial record not found") }
-        }
-
-        val payment = financeService.recordPaymentAndSync(
-            planId = req.treatmentPlanId,
-            amountMinor = req.amountMinor,
-            currency = req.currency,
-            method = req.method,
-            memo = req.memo?.trim(),
-            recordedByUser = user,
-            financialRecord = fr,
-            linkedAppointment = linkedAppt,
+        // The recorder loads the financial record under its lock and checks clinic, patient, plan and currency.
+        val payment = deskPayments.record(
+            DeskPaymentCommand(
+                principal = principal,
+                access = DeskPaymentAccess.FINANCE_ROUTE,
+                planId = req.treatmentPlanId,
+                amountMinor = req.amountMinor,
+                currency = req.currency,
+                method = req.method,
+                memo = req.memo,
+                financialRecordId = req.financialRecordId,
+                linkedAppointment = linkedAppt,
+                allowOverpayment = req.allowOverpayment,
+            ),
         )
-
-        val clinic = clinics.findById(clinicId).orElseThrow()
-        user?.let {
-            auditService.log(clinic, it, "RECORD_PAYMENT", "TREATMENT_PLAN_PAYMENT", payment.id)
-        }
-
         return toPaymentDto(payment)
     }
 
@@ -672,7 +671,8 @@ class ClinicFinanceController(
                     pageable,
                 )
         }
-        return payments.map { toPaymentDto(it) }
+        val names = HashMap<Long, String?>()
+        return payments.map { toPaymentDto(it, names) }
     }
 
     /**
@@ -747,10 +747,9 @@ class ClinicFinanceController(
     ): InstallmentPlanDto {
         val log = org.slf4j.LoggerFactory.getLogger(ClinicFinanceController::class.java)
         log.info(
-            "installment-plans POST clinicId={} planId={} total={} rows={} freq={}",
+            "installment-plans POST clinicId={} planId={} rows={} freq={}",
             clinicId,
             req.treatmentPlanId,
-            req.totalAmountMinor,
             req.scheduleItems?.size,
             req.frequency,
         )
@@ -870,7 +869,7 @@ class ClinicFinanceController(
             )
             val savedNotif = notificationService.save(notif)
             patient.fcmToken?.let {
-                notificationService.sendPatientNotification(
+                notificationService.sendPatientNotificationAfterCommit(
                     it,
                     savedNotif,
                     mapOf("route" to "/bookings/treatment-plan/${tp.id}"),
@@ -969,22 +968,6 @@ class ClinicFinanceController(
         @PathVariable itemId: Long,
         @RequestBody @Valid body: MarkInstallmentPaidRequest,
     ): InstallmentItemDto {
-        clinicAccess.assertPrincipalMayAccessClinic(principal, clinicId)
-        val item = installmentItems.findById(itemId).orElseThrow {
-            ResponseStatusException(HttpStatus.NOT_FOUND, "Installment item not found")
-        }
-        val tp = item.installmentPlan.treatmentPlan
-        if (tp.clinic.id != clinicId) throw ResponseStatusException(HttpStatus.NOT_FOUND)
-        financeAccess.assertCanManagePatientFinance(principal, clinicId, tp.patient.id!!)
-        if (item.status == InstallmentItem.Status.PAID) {
-            throw ResponseStatusException(HttpStatus.BAD_REQUEST, "Already paid")
-        }
-        if (item.status == InstallmentItem.Status.CANCELLED) {
-            throw ResponseStatusException(HttpStatus.BAD_REQUEST, "Cannot pay a cancelled installment")
-        }
-
-        val uid = clinicAccess.resolveBookingActorUserId(principal)
-        val user = users.findById(uid).orElse(null)
         val log = org.slf4j.LoggerFactory.getLogger(ClinicFinanceController::class.java)
 
         fun markStep(step: String, e: Exception): Nothing {
@@ -995,34 +978,14 @@ class ClinicFinanceController(
             )
         }
 
-        val payment = try {
-            financeService.recordPaymentAndSync(
-                planId = tp.id,
-                amountMinor = item.amountMinor,
-                currency = item.currency,
-                method = body.method,
-                memo = body.memo?.trim(),
-                recordedByUser = user,
-                financialRecord = null,
-            )
-        } catch (e: ResponseStatusException) {
-            throw e
-        } catch (e: Exception) {
-            markStep("recordPaymentAndSync", e)
-        }
-
+        // Access, locks (plan, then item), the paid check, the payment and the audit row: one recorder call.
         val updated = try {
-            installmentService.markInstallmentPaid(itemId, payment)
+            deskPayments.recordInstallment(principal, clinicId, itemId, body.method, body.memo)
         } catch (e: ResponseStatusException) {
             throw e
         } catch (e: Exception) {
-            markStep("markInstallmentPaid", e)
+            markStep("recordInstallment", e)
         }
-
-        val clinic = clinics.findById(clinicId).orElseThrow {
-            ResponseStatusException(HttpStatus.NOT_FOUND, "Clinic $clinicId not found")
-        }
-        user?.let { auditService.log(clinic, it, "INSTALLMENT_PAID", "INSTALLMENT_ITEM", itemId) }
         return toInstallmentItemDto(updated)
     }
 
@@ -1225,7 +1188,8 @@ class ClinicFinanceController(
         createdAt = r.createdAt,
     )
 
-    private fun toPaymentDto(p: TreatmentPlanPayment) = PaymentHistoryDto(
+    /** [names] caches actor names per user while a list is mapped. */
+    private fun toPaymentDto(p: TreatmentPlanPayment, names: MutableMap<Long, String?> = HashMap()) = PaymentHistoryDto(
         id = p.id,
         treatmentPlanId = p.plan.id,
         patientId = runCatching { p.plan.patient.id }.getOrNull(),
@@ -1254,7 +1218,20 @@ class ClinicFinanceController(
         financialRecordId = p.financialRecord?.id,
         linkedAppointmentId = runCatching { p.linkedAppointment?.id }.getOrNull(),
         recordedAt = p.recordedAt,
+        recordedByUserId = recorderOf(p)?.id,
+        recordedByName = recorderOf(p)?.let { actorName(it, names) },
+        paymentNumber = p.paymentNumber,
+        paymentRef = com.shifa.clinics.application.AppointmentPaymentRules.paymentRef(p.paymentNumber),
+        kind = p.kind,
+        reference = p.reference,
     )
+
+    /** One name lookup per user while a list is mapped; a null name is cached too. */
+    private fun actorName(user: com.shifa.auth.domain.User, names: MutableMap<Long, String?>): String? =
+        if (names.containsKey(user.id)) names[user.id] else actorNames.displayName(user).also { names[user.id] = it }
+
+    /** A copy of an online payment has no human recorder (its user is the paying patient). */
+    private fun recorderOf(p: TreatmentPlanPayment) = p.recordedByUser?.takeIf { p.onlinePaymentId == null }
 
     private fun toInstallmentPlanDto(plan: InstallmentPlan, items: List<InstallmentItem>) = InstallmentPlanDto(
         id = plan.id,

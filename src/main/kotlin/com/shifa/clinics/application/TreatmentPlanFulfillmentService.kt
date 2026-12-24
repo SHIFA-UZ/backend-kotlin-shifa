@@ -11,6 +11,8 @@ import com.shifa.clinics.infrastructure.TreatmentPlanCatalogItemRepository
 import com.shifa.clinics.infrastructure.TreatmentPlanLineFulfillmentRepository
 import com.shifa.clinics.infrastructure.TreatmentPlanLineRepository
 import com.shifa.clinics.infrastructure.TreatmentPlanRepository
+import com.shifa.shared.api.MAX_AMOUNT_MINOR
+import com.shifa.shared.api.requireWithin
 import java.time.OffsetDateTime
 import org.springframework.http.HttpStatus
 import org.springframework.stereotype.Service
@@ -208,6 +210,7 @@ class TreatmentPlanFulfillmentService(
                     ResponseStatusException(HttpStatus.NOT_FOUND, "Doctor not found")
                 }
             }
+            requireWithin(row.quantity * row.unitPriceMinor, MAX_AMOUNT_MINOR, "unitPriceMinor") // the line total, so plan sums cannot overflow
             val line = TreatmentPlanLine(
                 plan = plan,
                 catalogItem = catalog,

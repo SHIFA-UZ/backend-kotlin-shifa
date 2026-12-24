@@ -12,9 +12,11 @@ import com.shifa.shared.CodedStatusException
 import com.shifa.shared.ErrorCode
 import java.time.Duration
 import java.time.Instant
+import java.util.Optional
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -31,10 +33,16 @@ import org.mockito.Mockito.`when`
 class AppointmentCancellationServiceTest {
     private val appts = mock(AppointmentRepository::class.java)
     private val notifications = mock(NotificationService::class.java)
-    private val service = AppointmentCancellationService(appts, notifications, mock(TreatmentPlanFulfillmentService::class.java))
+    private val door = mock(Appointments::class.java)
+    private val service = AppointmentCancellationService(appts, notifications, mock(TreatmentPlanFulfillmentService::class.java), door)
     private val doctor = DoctorProfile(id = 5, user = User(id = 1, passwordHash = "x"), firstName = "Ada", lastName = "L", timeZone = "UTC")
 
-    private fun visit(start: Instant, status: Appointment.Status = Appointment.Status.CONFIRMED, lang: String? = null) = Appointment(
+    private fun visit(
+        start: Instant,
+        status: Appointment.Status = Appointment.Status.CONFIRMED,
+        lang: String? = null,
+        paymentStatus: Appointment.PaymentStatus = Appointment.PaymentStatus.NOT_REQUIRED,
+    ) = Appointment(
         id = 10,
         doctor = doctor,
         patient = PatientProfile(id = 3L, fullName = "Franco").apply { language = lang; fcmToken = "tok" },
@@ -42,6 +50,7 @@ class AppointmentCancellationServiceTest {
         endAt = start.plus(Duration.ofMinutes(30)),
         location = "Clinic",
         status = status,
+        paymentStatus = paymentStatus,
     )
 
     private val placeholder = visit(Instant.EPOCH)
@@ -52,6 +61,56 @@ class AppointmentCancellationServiceTest {
     init {
         `when`(appts.save(anyAppointment())).thenAnswer { it.arguments[0] }
         `when`(notifications.save(anyNotification())).thenAnswer { it.arguments[0] }
+    }
+
+    private fun savedAppointment(): Appointment {
+        val captor = ArgumentCaptor.forClass(Appointment::class.java)
+        verify(appts).save(captor.capture() ?: placeholder)
+        return captor.value
+    }
+
+    private val future = Instant.parse("2099-11-07T09:00:00Z")
+
+    @Test
+    fun `cancelling a paid visit sets refundRequired`() {
+        assertTrue(service.cancelByDoctorManual(visit(future, paymentStatus = Appointment.PaymentStatus.PAID)))
+
+        val saved = savedAppointment()
+        assertEquals(Appointment.Status.CANCELLED, saved.status)
+        assertTrue(saved.refundRequired)
+    }
+
+    @Test
+    fun `cancelling an unpaid visit leaves refundRequired false`() {
+        listOf(Appointment.PaymentStatus.PAY_IN_CLINIC, Appointment.PaymentStatus.NOT_REQUIRED).forEach { status ->
+            val visit = visit(future, paymentStatus = status)
+            assertTrue(service.cancelByDoctorManual(visit))
+            assertEquals(Appointment.Status.CANCELLED, visit.status)
+            assertFalse(visit.refundRequired, status.name)
+        }
+    }
+
+    @Test
+    fun `the decision is taken on the locked row, not on the passed object`() {
+        val passed = visit(future, paymentStatus = Appointment.PaymentStatus.PAY_IN_CLINIC)
+        val locked = visit(future, paymentStatus = Appointment.PaymentStatus.PAID)
+        `when`(door.findByIdForUpdate(10)).thenReturn(Optional.of(locked))
+
+        assertTrue(service.cancelByDoctorManual(passed))
+
+        val saved = savedAppointment()
+        assertSame(locked, saved)
+        assertTrue(saved.refundRequired)
+        assertEquals(Appointment.Status.CANCELLED, saved.status)
+    }
+
+    @Test
+    fun `a schedule-block cancel of a paid visit sets refundRequired`() {
+        assertTrue(service.cancelByDoctorForScheduleBlock(visit(future, paymentStatus = Appointment.PaymentStatus.PAID)))
+
+        val saved = savedAppointment()
+        assertEquals(Appointment.Status.CANCELLED, saved.status)
+        assertTrue(saved.refundRequired)
     }
 
     private fun savedNotification(): Notification {

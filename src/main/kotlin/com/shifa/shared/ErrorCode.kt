@@ -49,6 +49,20 @@ enum class ErrorCode {
     IDEMPOTENCY_IN_PROGRESS,
     /** Treatment-plan compose: the installments do not add up to the outstanding amount (`outstandingMinor`, `scheduledMinor`). */
     INSTALLMENTS_MISMATCH,
+    /** Desk payment: its currency is not the plan's (or the financial record's); `planCurrency` in the body. */
+    PAYMENT_CURRENCY_MISMATCH,
+    /** Desk payment sent with `allowOverpayment: false` is above the plan's outstanding balance (`outstandingMinor`, `currency`). */
+    PAYMENT_EXCEEDS_OUTSTANDING,
+    /** Confirm: the visit is already paid (`paymentChannel`; `paymentRef` only when this clinic holds the settlement). */
+    PAYMENT_ALREADY_CONFIRMED,
+    /** Confirm / not collected: the visit cannot take a clinic payment (`reason` in the body). */
+    PAYMENT_NOT_CONFIRMABLE,
+    /** Confirm: the visit's day (clinic time zone) has not come yet (`visitDay`, `today`, `timeZone`). */
+    PAYMENT_TOO_EARLY,
+    /** Confirm: the amount differs from the booked amount and no note was given. */
+    PAYMENT_NOTE_REQUIRED,
+    /** Receipt upload: not a PDF, JPG or PNG, or above the size limit. */
+    RECEIPT_FILE_INVALID,
 
     // Admin panel refusals that the status alone does not tell apart.
     /** Doctor activity list: more doctors match than one request aggregates (`doctorCount`, `maxDoctors`); narrow the search. */

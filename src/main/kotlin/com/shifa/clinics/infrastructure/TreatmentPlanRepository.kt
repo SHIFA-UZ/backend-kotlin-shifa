@@ -6,7 +6,8 @@ import org.springframework.data.jpa.repository.Query
 import org.springframework.data.repository.query.Param
 import java.time.OffsetDateTime
 
-interface TreatmentPlanRepository : JpaRepository<TreatmentPlan, Long> {
+/** `findByIdForUpdate` (row lock, then a fresh read; desk payments on one plan run one after the other) is in [TreatmentPlanRepositoryCustom]. */
+interface TreatmentPlanRepository : JpaRepository<TreatmentPlan, Long>, TreatmentPlanRepositoryCustom {
     fun findByClinic_IdAndPatient_IdOrderByCreatedAtDesc(clinicId: Long, patientId: Long): List<TreatmentPlan>
 
     fun findByClinic_IdOrderByUpdatedAtDescIdDesc(clinicId: Long): List<TreatmentPlan>

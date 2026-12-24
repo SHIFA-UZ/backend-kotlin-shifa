@@ -19,6 +19,8 @@ import com.shifa.appointments.api.dto.PutConsultationNotesRequest
 import com.shifa.appointments.api.dto.ScribeStatusResponse
 import com.shifa.appointments.application.AppointmentCancellationService
 import com.shifa.appointments.application.AppointmentDocumentationService
+import com.shifa.appointments.application.AppointmentPaymentFacts
+import com.shifa.appointments.application.PaymentFacts
 import com.shifa.appointments.application.AppointmentVisitLifecycleService
 import com.shifa.appointments.application.DoctorAppointmentRescheduleService
 import com.shifa.appointments.application.DoctorRescheduleCommand
@@ -59,6 +61,7 @@ class AppointmentController(
     private val appointmentDocumentationService: AppointmentDocumentationService,
     private val doctorAppointmentRescheduleService: DoctorAppointmentRescheduleService,
     private val patientDocumentService: com.shifa.documents.application.PatientDocumentService,
+    private val paymentFacts: AppointmentPaymentFacts,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -96,6 +99,19 @@ class AppointmentController(
         val joinWindow: JoinWindowDto? = null,
         /** The earlier appointment this visit follows up (BE-20). */
         val followUpOf: Long? = null,
+        /** Paid, then cancelled: staff owe the patient a refund by hand. */
+        val refundRequired: Boolean = false,
+        // Payment facts (BE-W10); see EntryDto for the meaning of each.
+        val paymentType: String? = null,
+        val serviceId: Long? = null,
+        val serviceTitle: String? = null,
+        val clinicId: Long? = null,
+        val paymentChannel: String? = null,
+        val paymentRef: String? = null,
+        val paymentNumber: Long? = null,
+        val paidAt: String? = null,
+        val paymentNotCollected: Boolean = false,
+        val canConfirmPayment: Boolean = false,
     )
 
     @GetMapping("/{appointmentId}")
@@ -109,10 +125,13 @@ class AppointmentController(
                 ResponseStatusException(HttpStatus.NOT_FOUND, "Appointment not found: $appointmentId")
             }
         clinicAccess.assertCanAccessAppointmentResource(principal, appointment.doctor.id)
-        return toDto(appointment)
+        return toDto(appointment, factsOf(appointment, principal))
     }
 
-    private fun toDto(appointment: Appointment): AppointmentDto {
+    private fun factsOf(appointment: Appointment, principal: Any): PaymentFacts? =
+        paymentFacts.factsFor(listOf(appointment), principal)[appointment.id]
+
+    private fun toDto(appointment: Appointment, facts: PaymentFacts?): AppointmentDto {
         val appointmentId = appointment.id
         val planRow = planLinks.findPlanIdAndTitleByAppointmentId(appointmentId).firstOrNull()
         val fulfilled = lineFulfillments.findLineIdsByAppointmentId(appointmentId)
@@ -149,6 +168,17 @@ class AppointmentController(
             cancelNote = appointment.cancelNote,
             joinWindow = JoinWindowDto.of(appointment.videoJoinWindow()),
             followUpOf = appointment.followUpOfAppointmentId,
+            refundRequired = appointment.refundRequired,
+            paymentType = appointment.paymentType?.name,
+            serviceId = appointment.serviceId,
+            serviceTitle = appointment.serviceTitle,
+            clinicId = facts?.clinicId,
+            paymentChannel = facts?.paymentChannel,
+            paymentRef = facts?.paymentRef,
+            paymentNumber = facts?.paymentNumber,
+            paidAt = facts?.paidAt?.toString(),
+            paymentNotCollected = facts?.paymentNotCollected == true,
+            canConfirmPayment = facts?.canConfirmPayment == true,
         )
     }
 
@@ -440,7 +470,8 @@ class AppointmentController(
         val appointment = appts.findById(appointmentId)
             .orElseThrow { ResponseStatusException(HttpStatus.NOT_FOUND, "Appointment not found: $appointmentId") }
         clinicAccess.assertCanAccessAppointmentResource(principal, appointment.doctor.id)
-        return toDto(appointmentCancellationService.markNoShow(appointment, notify = body?.notify != false))
+        val marked = appointmentCancellationService.markNoShow(appointment, notify = body?.notify != false)
+        return toDto(marked, factsOf(marked, principal))
     }
 
     /**
@@ -461,7 +492,7 @@ class AppointmentController(
         return when (val result = appointmentVisitLifecycleService.start(appointment.doctor, appointmentId)) {
             is AppointmentVisitLifecycleService.Outcome.Failed ->
                 throw com.shifa.shared.CodedStatusException(HttpStatus.CONFLICT, result.message, com.shifa.shared.ErrorCode.START_NOT_ALLOWED)
-            is AppointmentVisitLifecycleService.Outcome.Ok -> toDto(result.appointment)
+            is AppointmentVisitLifecycleService.Outcome.Ok -> toDto(result.appointment, factsOf(result.appointment, principal))
         }
     }
 

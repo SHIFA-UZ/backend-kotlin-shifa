@@ -25,4 +25,7 @@ interface ClinicMembershipRepository : JpaRepository<ClinicMembership, Long> {
     fun findByDoctorProfile_IdAndActiveTrue(doctorProfileId: Long): List<ClinicMembership>
 
     fun findByClinic_IdAndUser_Id(clinicId: Long, userId: Long): ClinicMembership?
+
+    /** Every membership row of these users, of every clinic, active or not (the clinic rule of `ClinicVisits`). */
+    fun findByUserIdIn(userIds: Collection<Long>): List<ClinicMembership>
 }

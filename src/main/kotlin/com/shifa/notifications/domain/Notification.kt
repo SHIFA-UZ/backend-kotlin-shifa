@@ -77,6 +77,33 @@ class Notification(
     @Column(name = "cancel_note", columnDefinition = "TEXT")
     val cancelNote: String? = null,
 
+    /** [Type.PAYMENT_REFUND_ISSUED]: the payment (`PAY-n`) and the refund row (one notification per refund, V147). */
+    @Column(name = "payment_ref", length = 32)
+    val paymentRef: String? = null,
+
+    @Column(name = "payment_refund_id")
+    val paymentRefundId: Long? = null,
+
+    /** [Type.PAYMENT_REFUND_ISSUED]: the refund as the patient may see it, copied when written (no read of payment tables). */
+    @Column(name = "refund_amount_minor")
+    val refundAmountMinor: Long? = null,
+
+    @Column(name = "refund_currency", length = 3)
+    val refundCurrency: String? = null,
+
+    @Column(name = "refund_route", length = 16)
+    val refundRoute: String? = null,
+
+    @Column(name = "refund_provider_name", length = 64)
+    val refundProviderName: String? = null,
+
+    @Column(name = "refund_payee_name", length = 255)
+    val refundPayeeName: String? = null,
+
+    /** Only the patient-visible codes (`VISIT_CANCELLED`, `SERVICE_NOT_PROVIDED`, `OVERCHARGE`); never pushed. */
+    @Column(name = "refund_reason_code", length = 32)
+    val refundReasonCode: String? = null,
+
     @Column(name = "created_at", nullable = false)
     val createdAt: Instant = Instant.now(),
 
@@ -155,6 +182,9 @@ class Notification(
 
         /** Patient: a doctor or clinic staff added a document to the patient's records (`documentId`). */
         NEW_DOCUMENT,
+
+        /** Patient: the clinic recorded a refund of a payment (`paymentRef`, `paymentRefundId`, the refund columns). */
+        PAYMENT_REFUND_ISSUED,
     }
 
     fun isRead(): Boolean = readAt != null

@@ -27,6 +27,18 @@ class TreatmentPlanFinanceService(
 
     private val log = LoggerFactory.getLogger(javaClass)
 
+    /** What a settlement (a confirmed pay-in-clinic visit) adds to its desk-ledger row. */
+    data class SettlementDetails(
+        val reference: String?,
+        val serviceId: Long?,
+        val serviceTitle: String?,
+        val expectedAmountMinor: Long?,
+    )
+
+    private companion object {
+        const val SERVICE_TITLE_MAX = 160
+    }
+
     data class PlanLiveTotals(
         val estimatedMinor: Long,
         val paidMinor: Long,
@@ -37,20 +49,33 @@ class TreatmentPlanFinanceService(
     private fun lineTotal(line: com.shifa.clinics.domain.TreatmentPlanLine): Long =
         (line.unitPriceMinor * line.quantity - line.discountMinor).coerceAtLeast(0)
 
-    /** Live totals from lines + payments (same formula as treatment-plan summaries). */
+    /**
+     * Live totals from lines + payments (same formula as treatment-plan summaries). With [currency] only the lines and
+     * payments in that currency count (the desk recorder's cap); without it every row counts, as the old readers expect.
+     */
     @Transactional(readOnly = true)
-    fun planLiveTotals(planId: Long): PlanLiveTotals {
-        val lines = linesRepo.findByPlan_IdOrderBySortOrderAscIdAsc(planId)
+    fun planLiveTotals(planId: Long, currency: String? = null): PlanLiveTotals {
+        fun <T> List<T>.inCurrency(of: (T) -> String) =
+            if (currency == null) this else filter { of(it).trim().equals(currency, ignoreCase = true) }
+        val lines = linesRepo.findByPlan_IdOrderBySortOrderAscIdAsc(planId).inCurrency { it.currency }
         val estimated = lines.sumOf { lineTotal(it) }
-        val paid = paymentsRepo.findByPlan_IdOrderByRecordedAtAsc(planId).sumOf { it.amountMinor }
-        val currency = lines.firstOrNull()?.currency ?: "UZS"
+        val paid = paymentsRepo.findByPlan_IdOrderByRecordedAtAsc(planId).inCurrency { it.currency }.sumOf { it.amountMinor }
         return PlanLiveTotals(
             estimatedMinor = estimated,
             paidMinor = paid,
             remainingMinor = (estimated - paid).coerceAtLeast(0),
-            currency = currency,
+            currency = currency ?: lines.firstOrNull()?.currency ?: "UZS",
         )
     }
+
+    /**
+     * The one currency a plan holds: its first priced line's (zero-price slot placeholders are written as UZS whatever the
+     * clinic uses, so they do not count), else its first payment's, else null (the first money sets it).
+     */
+    @Transactional(readOnly = true)
+    fun planCurrency(planId: Long): String? =
+        linesRepo.findByPlan_IdOrderBySortOrderAscIdAsc(planId).firstOrNull { lineTotal(it) > 0 }?.currency
+            ?: paymentsRepo.findByPlan_IdOrderByRecordedAtAsc(planId).firstOrNull()?.currency
 
     @Transactional
     fun recalculatePlanTotals(planId: Long): TreatmentPlan {
@@ -70,6 +95,16 @@ class TreatmentPlanFinanceService(
         return plans.save(plan)
     }
 
+    /**
+     * True when the online payment [onlinePaymentId] already has its ledger row. Takes the plan's row lock first (held
+     * to the caller's commit), so two deliveries of one gateway success cannot both answer false.
+     */
+    @Transactional
+    fun onlinePaymentRecorded(planId: Long, onlinePaymentId: Long): Boolean {
+        plans.findByIdForUpdate(planId)
+        return paymentsRepo.findByOnlinePaymentId(onlinePaymentId) != null
+    }
+
     @Transactional
     fun recordPaymentAndSync(
         planId: Long,
@@ -81,13 +116,21 @@ class TreatmentPlanFinanceService(
         financialRecord: FinancialRecord? = null,
         linkedAppointment: Appointment? = null,
         onlinePaymentId: Long? = null,
+        settlement: SettlementDetails? = null,
+        installmentItemId: Long? = null,
     ): TreatmentPlanPayment {
+        // A settlement without its visit would escape the one-per-appointment index.
+        require(settlement == null || linkedAppointment != null) { "A settlement needs its appointment" }
+        // Plan lock first: desk and gateway writes to one plan run one after the other, and two deliveries of one
+        // gateway success cannot both pass the mirror check below. No cap and no currency rule here: a gateway payment
+        // is never refused (the money is already taken).
+        val plan = plans.findByIdForUpdate(planId).orElseThrow {
+            ResponseStatusException(HttpStatus.NOT_FOUND, "Plan not found")
+        }
         if (onlinePaymentId != null) {
             paymentsRepo.findByOnlinePaymentId(onlinePaymentId)?.let { return it }
         }
-        val plan = plans.findById(planId).orElseThrow {
-            ResponseStatusException(HttpStatus.NOT_FOUND, "Plan not found")
-        }
+        // The payment number is the database's (V139 trigger); the entity reads it back on insert.
         val payment = paymentsRepo.save(
             TreatmentPlanPayment(
                 plan = plan,
@@ -99,6 +142,12 @@ class TreatmentPlanFinanceService(
                 recordedByUser = recordedByUser,
                 linkedAppointment = linkedAppointment,
                 onlinePaymentId = onlinePaymentId,
+                kind = settlement?.let { TreatmentPlanPayment.KIND_APPOINTMENT_SETTLEMENT },
+                reference = settlement?.reference,
+                serviceId = settlement?.serviceId,
+                serviceTitle = settlement?.serviceTitle?.take(SERVICE_TITLE_MAX), // catalogue titles may be longer
+                expectedAmountMinor = settlement?.expectedAmountMinor,
+                installmentItemId = installmentItemId,
             )
         )
         recalculatePlanTotals(planId)
@@ -164,8 +213,10 @@ class TreatmentPlanFinanceService(
             ResponseStatusException(HttpStatus.NOT_FOUND, "Plan not found")
         }
         val lines = linesRepo.findByPlan_IdOrderBySortOrderAscIdAsc(planId)
-        val subtotal = lines.sumOf { (it.unitPriceMinor * it.quantity).coerceAtLeast(0) }
-        val discount = lines.sumOf { it.discountMinor.coerceAtLeast(0) }
+        // A settled visit service is paid already: never invoice it again.
+        val billable = lines.filter { !it.isSettlement() }
+        val subtotal = billable.sumOf { (it.unitPriceMinor * it.quantity).coerceAtLeast(0) }
+        val discount = billable.sumOf { it.discountMinor.coerceAtLeast(0) }
         val total = (subtotal - discount).coerceAtLeast(0)
         val currency = lines.firstOrNull()?.currency ?: "UZS"
 

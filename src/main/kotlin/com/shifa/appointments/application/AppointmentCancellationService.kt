@@ -19,6 +19,7 @@ class AppointmentCancellationService(
     private val appts: AppointmentRepository,
     private val notificationService: com.shifa.notifications.application.NotificationService,
     private val fulfillmentService: TreatmentPlanFulfillmentService,
+    private val appointments: Appointments,
 ) {
 
     /**
@@ -76,7 +77,9 @@ class AppointmentCancellationService(
         return saved
     }
 
-    private fun cancelActiveAppointment(appointment: Appointment, reason: Appointment.CancelReason?, note: String?): Boolean {
+    private fun cancelActiveAppointment(loaded: Appointment, reason: Appointment.CancelReason?, note: String?): Boolean {
+        // Read again under the row lock: a payment confirmed meanwhile is judged (and not overwritten) as it is now.
+        val appointment = appointments.findByIdForUpdate(loaded.id).orElse(loaded)
         if (appointment.status == Appointment.Status.CANCELLED ||
             appointment.status == Appointment.Status.COMPLETED
         ) {
@@ -84,6 +87,8 @@ class AppointmentCancellationService(
         }
 
         appointment.status = Appointment.Status.CANCELLED
+        // Paid, but the visit will not be kept: staff refund by hand (same rule as the patient-side cancel).
+        if (appointment.paymentStatus == Appointment.PaymentStatus.PAID) appointment.refundRequired = true
         val cleanNote = note?.trim()?.takeIf { it.isNotEmpty() }
         if (reason != null) {
             appointment.cancelReasonCode = reason

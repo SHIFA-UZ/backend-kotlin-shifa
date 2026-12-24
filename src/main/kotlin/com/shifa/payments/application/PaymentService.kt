@@ -52,6 +52,7 @@ class PaymentService(
     private val doctorServicePrices: com.shifa.doctors.application.DoctorServicePrices,
     private val settlement: AppointmentPaymentSettlement,
     private val publicUrls: com.shifa.shared.PublicUrls,
+    private val clinicVisits: com.shifa.clinics.application.ClinicVisits,
 ) {
     private val log = LoggerFactory.getLogger(PaymentService::class.java)
 
@@ -92,6 +93,9 @@ class PaymentService(
 
         if (appointment.patient?.id != patient.id) {
             throw ResponseStatusException(HttpStatus.FORBIDDEN, "Appointment does not belong to current patient")
+        }
+        if (appointment.paymentStatus == Appointment.PaymentStatus.REFUNDED) {
+            throw ResponseStatusException(HttpStatus.CONFLICT, "This appointment was refunded")
         }
         if (appointment.status == Appointment.Status.EXPIRED ||
             appointment.status == Appointment.Status.PAYMENT_FAILED ||
@@ -208,7 +212,8 @@ class PaymentService(
                 payerUser = patient.user,
                 payeeDoctor = appointment.doctor,
                 gatewayPaymentId = gatewayResult.gatewayPaymentId,
-                gatewayCheckoutUrl = gatewayResult.checkoutUrl
+                gatewayCheckoutUrl = gatewayResult.checkoutUrl,
+                clinicId = clinicVisits.clinicIdOf(appointment),
             )
         )
 
@@ -423,6 +428,8 @@ class PaymentService(
         if (payment.kind != PaymentKind.TREATMENT_PLAN) return
         if (payment.status != PaymentStatus.PAID) return
         val plan = payment.treatmentPlan ?: return
+        // A repeated delivery (gateway retry, admin webhook replay) must not allocate the money to installments again.
+        if (financeService.onlinePaymentRecorded(plan.id, payment.id)) return
 
         val ledgerMethod = if (payment.gateway == PaymentGatewayCode.STRIPE) {
             TreatmentPlanPayment.PaymentMethod.STRIPE
@@ -441,9 +448,10 @@ class PaymentService(
             onlinePaymentId = payment.id,
         )
 
+        // Money pays only installments in its own currency (never summed across currencies).
         val selectedInstallment = payment.installmentItem
         if (selectedInstallment != null) {
-            if (selectedInstallment.status != InstallmentItem.Status.PAID) {
+            if (selectedInstallment.status != InstallmentItem.Status.PAID && selectedInstallment.currency.equals(payment.currency, ignoreCase = true)) {
                 installmentService.markInstallmentPaid(selectedInstallment.id, ledger)
             }
         } else {
@@ -452,7 +460,7 @@ class PaymentService(
             val unpaid = installmentItems.findUnpaidByTreatmentPlan(
                 plan.id,
                 listOf(InstallmentItem.Status.PENDING, InstallmentItem.Status.OVERDUE),
-            )
+            ).filter { it.currency.equals(payment.currency, ignoreCase = true) }
             for (item in unpaid) {
                 if (remaining <= 0L) break
                 if (item.amountMinor <= remaining) {
@@ -625,7 +633,7 @@ class PaymentService(
         val payment = paymentRepository.findByExternalRef(merchantTransId) ?: return
         if (payment.gateway != PaymentGatewayCode.CLICK) return
         if (payment.kind != PaymentKind.CONSULTATION && payment.kind != PaymentKind.TREATMENT_PLAN) return
-        if (payment.status == PaymentStatus.PAID) return
+        if (!mayClose(payment)) return
         payment.status = PaymentStatus.CANCELLED
         payment.failureReason = detail
         payment.updatedAt = Instant.now()
@@ -640,12 +648,24 @@ class PaymentService(
             !gatewayPaymentId.isNullOrBlank() -> paymentRepository.findByGatewayPaymentId(gatewayPaymentId)
             else -> null
         } ?: return
-        if (payment.status == PaymentStatus.PAID || payment.status == PaymentStatus.REFUNDED) return
+        if (!mayClose(payment)) return
         payment.status = if (expired) PaymentStatus.CANCELLED else PaymentStatus.FAILED
         payment.failureReason = if (expired) "Checkout expired" else "Payment failed"
         payment.updatedAt = Instant.now()
         paymentRepository.save(payment)
         payment.appointment?.id?.let { settlement.onGatewayFailed(it, expired) }
+    }
+
+    /**
+     * Locks the visit, then the payment row (the order of the paid path and of a refund), and says whether the row may
+     * still be closed. The status is read under the lock by SQL: the entity in memory may be older than the row, so a
+     * success committed after this callback read it, or a failure already recorded, is never overwritten.
+     * ponytail: only the two gateway callbacks; cancelOpenConsultation still closes from an unlocked read (O23).
+     */
+    private fun mayClose(payment: Payment): Boolean {
+        payment.appointment?.id?.let { appointmentRepository.findByIdForUpdate(it) }
+        val now = paymentRepository.lockStatusById(payment.id) ?: return false
+        return now != PaymentStatus.PAID.name && now != PaymentStatus.REFUNDED.name && now != PaymentStatus.FAILED.name
     }
 
     /** Releases the slot locally. The provider session is left to expire on its own. */
@@ -673,6 +693,8 @@ class PaymentService(
         val provider: String,
         val amountMinor: Long,
         val currency: String,
+        /** Brand name to print (D17); apps must not build it from [provider]. */
+        val providerName: String,
     )
 
     @Transactional(readOnly = true)
@@ -695,7 +717,12 @@ class PaymentService(
             throw ResponseStatusException(HttpStatus.BAD_REQUEST, BookingPaymentPolicy.onlinePaymentUnavailable(price.currency))
         }
         return providers.map {
-            PaymentMethodQuote(provider = it.name, amountMinor = price.amountMinor, currency = price.currency.uppercase())
+            PaymentMethodQuote(
+                provider = it.name,
+                amountMinor = price.amountMinor,
+                currency = price.currency.uppercase(),
+                providerName = PaymentProviders.of(it.name).displayName,
+            )
         }
     }
 

@@ -114,6 +114,7 @@ class SecurityConfig(
 
                 // --- RBAC (NEW): Restrict by role to prevent privilege escalation ---
                 // Patient-only: /api/patients/me/** (patient's own profile, messages, schedule, photo)
+                it.requestMatchers("/api/patients/me/payments", "/api/patients/me/payments/**").hasRole("PATIENT")
                 it.requestMatchers("/api/patients/me/**").hasRole("PATIENT")
                 // Doctor app + clinic staff: shared patient roster / booking flows
                 it.requestMatchers("/api/patients/**").hasAnyRole("DOCTOR", "CLINIC_STAFF")
@@ -140,6 +141,15 @@ class SecurityConfig(
                 it.requestMatchers("/api/profile/**").hasRole("DOCTOR")
                 it.requestMatchers("/api/practice/me", "/api/practice/me/**").hasAnyRole("DOCTOR", "CLINIC_STAFF")
                 it.requestMatchers("/api/me/clinics").hasAnyRole("DOCTOR", "CLINIC_STAFF")
+                // Finances routes of the payment-approvals work (contract rule 5.5); the clinic role is checked in the use-case.
+                it.requestMatchers(
+                    "/api/clinics/*/finance/approvals",
+                    "/api/clinics/*/finance/approvals/**",
+                    "/api/clinics/*/finance/appointments/**",
+                    "/api/clinics/*/finance/payment-history/*/receipt",
+                ).hasAnyRole("DOCTOR", "CLINIC_STAFF")
+                it.requestMatchers("/api/clinics/*/finance/payment-history", "/api/clinics/*/finance/payment-history/**", "/api/clinics/*/finance/insights")
+                    .hasAnyRole("DOCTOR", "CLINIC_STAFF")
                 it.requestMatchers("/api/clinics/**").hasAnyRole("DOCTOR", "CLINIC_STAFF")
                 it.requestMatchers("/api/treatment-plans/**").hasAnyRole("DOCTOR", "CLINIC_STAFF")
                 it.requestMatchers("/api/prophylaxis/**").hasAnyRole("DOCTOR", "CLINIC_STAFF")
