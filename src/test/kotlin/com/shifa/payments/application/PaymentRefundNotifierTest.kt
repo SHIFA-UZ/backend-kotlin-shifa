@@ -178,10 +178,10 @@ class PaymentRefundNotifierTest {
     @Test
     fun `the amount text is exact`() {
         val cases = listOf(
-            Triple(125_000_000L, "UZS", "1 250 000 UZS"),
+            Triple(125_000_000L, "UZS", "1\u00A0250\u00A0000 UZS"),
             Triple(49L, "UZS", "0.49 UZS"),
             Triple(1_050L, "USD", "10.50 USD"),
-            Triple(100_005L, "UZS", "1 000.05 UZS"),
+            Triple(100_005L, "UZS", "1\u00A0000.05 UZS"),
         )
         for ((minor, currency, text) in cases) {
             assertEquals(

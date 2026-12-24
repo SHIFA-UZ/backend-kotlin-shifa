@@ -69,12 +69,13 @@ class PaymentRefundNotifier(private val notifications: NotificationService) {
         val log = LoggerFactory.getLogger(PaymentRefundNotifier::class.java)
 
         /**
-         * Exact: `1 250 000 UZS`, `10.50 USD`, `0.49 UZS`; nothing is rounded.
+         * Exact: `1 250 000 UZS`, `10.50 USD`, `0.49 UZS`; nothing is rounded. The groups are joined by a no-break
+         * space, so a large font never breaks a line inside the amount.
          * ponytail: every currency is taken to have two minor digits, as the rest of the backend takes it; a currency
          * table when a zero- or three-digit currency is sold.
          */
         fun amountText(minor: Long, currency: String): String {
-            val whole = (minor / 100).toString().reversed().chunked(3).joinToString(" ").reversed()
+            val whole = (minor / 100).toString().reversed().chunked(3).joinToString("\u00A0").reversed()
             val part = minor % 100
             return if (part == 0L) "$whole $currency" else "$whole.${part.toString().padStart(2, '0')} $currency"
         }
